@@ -18,7 +18,7 @@
     return {
       version: 1,
       dispositivo: uid(),
-      config: { nombre: "", whatsapp: "" },
+      config: { nombre: "", whatsapp: "", mail: "" },
       catalogo: CATALOGO_INICIAL.map(function (c) { return Object.assign({ id: uid() }, c); }),
       tiendas: TIENDAS_INICIALES.map(function (t) { return Object.assign({}, t); }),
       destinos: DESTINOS_INICIALES.map(function (d) { return Object.assign({}, d); }),
@@ -433,6 +433,29 @@
       (!f.nueva ? '<button class="btn peligro" data-acc="borrar-compra">Borrar</button>' : "") + "</div></div>";
   }
 
+  // Texto del reporte de gastos de un día, para mandarlo por mail.
+  function reporteDia(dia) {
+    var delDia = db.compras.filter(function (c) { return c.fecha === dia; });
+    var suma = delDia.reduce(function (s, c) { return s + c.costo; }, 0);
+    var hasta = db.compras.filter(function (c) { return c.fecha <= dia; }).reduce(function (s, c) { return s + c.costo; }, 0);
+    var l = ["Reporte de gastos del " + fechaAR(dia), "", "Total del día: " + plata(suma) + " (" + delDia.length + " compras)", "Acumulado de la misión hasta este día: " + plata(hasta), ""];
+    var porDest = {};
+    delDia.forEach(function (c) { porDest[c.destino] = (porDest[c.destino] || 0) + c.costo; });
+    l.push("Por destino:");
+    db.destinos.forEach(function (d) { if (porDest[d.codigo]) l.push("- " + d.nombre + ": " + plata(porDest[d.codigo])); });
+    Object.keys(porDest).forEach(function (k) { if (!db.destinos.some(function (d) { return d.codigo === k; })) l.push("- " + destino(k).nombre + ": " + plata(porDest[k])); });
+    var pago = {};
+    delDia.forEach(function (c) { var k = c.pagadoPor || "Sin dato"; pago[k] = (pago[k] || 0) + c.costo; });
+    l.push("", "Quién pagó:");
+    Object.keys(pago).sort().forEach(function (k) { l.push("- " + k + ": " + plata(pago[k])); });
+    l.push("", "Detalle:");
+    delDia.slice().sort(function (a, b) { return (a.destino + a.item).localeCompare(b.destino + b.item); }).forEach(function (c) {
+      l.push("- " + destino(c.destino).nombre + " | " + cant(c.cantidad) + " " + c.unidad + " " + c.item + " | " + plata(c.costo) + (c.tienda ? " | " + c.tienda : "") + (c.ticket ? " | ticket " + c.ticket : ""));
+    });
+    l.push("", "Hecho con la app Logística Misión (" + (db.config.nombre || "sin nombre") + ").");
+    return l.join("\n");
+  }
+
   function vistaComprar() {
     var h = "";
     if (!db.config.nombre) h += '<div class="tarjeta revisar"><p>Pon tu nombre en <b>Datos</b> para que cada compra quede a tu nombre.</p></div>';
@@ -467,6 +490,10 @@
           "<b>" + plata(c.costo) + '</b><button class="btn chico sec" data-acc="editar-compra" data-id="' + c.id + '">Editar</button></div>';
       });
       h += "</div>";
+      h += '<div class="tarjeta"><button class="btn" data-acc="mail-reporte" data-dia="' + dia + '">Mandar reporte del día por mail</button>' +
+        '<button class="btn sec" data-acc="copiar-reporte" data-dia="' + dia + '">Copiar reporte</button>' +
+        (db.config.mail ? '<p class="ayuda">Va a ' + esc(db.config.mail) + '. Se abre tu correo con el reporte listo y tú tocas Enviar.</p>'
+          : '<p class="ayuda">Pon el mail del reporte en <b>Datos</b> para que salga ya con destinatario. Se abre tu correo con el reporte listo y tú tocas Enviar.</p>') + "</div>";
     }
     return h;
   }
@@ -582,7 +609,9 @@
   function vistaDatos() {
     var h = '<h2>Mis datos</h2><div class="tarjeta"><label>Mi nombre</label><input data-config="nombre" value="' + esc(db.config.nombre) + '" placeholder="Tu nombre">' +
       '<label>WhatsApp al que se mandan los pedidos (con código de país, sin +)</label><input data-config="whatsapp" inputmode="tel" value="' + esc(db.config.whatsapp) + '" placeholder="Ej: 5491112345678">' +
-      '<p class="ayuda">Si lo dejas vacío, WhatsApp te deja elegir el contacto al enviar.</p></div>';
+      '<p class="ayuda">Si lo dejas vacío, WhatsApp te deja elegir el contacto al enviar.</p>' +
+      '<label>Mail al que va el reporte de gastos del día</label><input data-config="mail" type="email" inputmode="email" autocomplete="off" value="' + esc(db.config.mail || "") + '" placeholder="nombre@correo.com">' +
+      '<p class="ayuda">Puedes poner varios separados por coma. El botón para mandarlo está en Comprar, debajo de las compras del día.</p></div>';
 
     h += '<h2>Pasar a la planilla</h2><div class="tarjeta"><p class="ayuda">Copia las compras con las mismas columnas que la hoja "Compras" (ID, Fecha, Destino, Ítem, Unidad, P_unit, Cantidad, Costo, Observación, Tienda, Origen, Link) más Pagó, Ticket y Paraje del pedido. En Google Sheets, toca la primera celda vacía y pega.</p>' +
       '<button class="btn" data-acc="copiar-sheets">Copiar compras para la planilla</button>' +
@@ -638,7 +667,7 @@
     h += '<button class="btn sec" data-acc="agregar-destino">Agregar destino</button><p class="ayuda">La letra es la que va en la columna Destino de la planilla.</p></details>';
 
     h += '<details class="tarjeta"><summary>Borrar todo</summary><p class="ayuda">Borra pedidos, compras y ajustes de este celular. Haz un respaldo antes.</p><button class="btn peligro" data-acc="borrar-todo">Borrar todos los datos</button></details>';
-    h += '<p class="ayuda">Versión 3 · Los datos quedan solo en este celular hasta que los exportes.</p>';
+    h += '<p class="ayuda">Versión 4 · Los datos quedan solo en este celular hasta que los exportes.</p>';
     return h;
   }
 
@@ -743,6 +772,12 @@
       var tel = (db.config.whatsapp || "").replace(/\D/g, "");
       location.href = "whatsapp://send?" + (tel ? "phone=" + tel + "&" : "") + "text=" + encodeURIComponent(t);
     },
+    "mail-reporte": function (el) {
+      var dia = el.dataset.dia, para = (db.config.mail || "").replace(/\s+/g, "");
+      location.href = "mailto:" + encodeURIComponent(para).replace(/%40/g, "@").replace(/%2C/g, ",") +
+        "?subject=" + encodeURIComponent("Gastos misión " + fechaAR(dia)) + "&body=" + encodeURIComponent(reporteDia(dia));
+    },
+    "copiar-reporte": function (el) { copiar(reporteDia(el.dataset.dia)); },
     "compartir-pedido": function () { navigator.share({ text: textoPedido(borrador()) }).catch(function () {}); },
     "copiar-pedido": function () { copiar(textoPedido(borrador())); },
     "vaciar-pedido": function () {
