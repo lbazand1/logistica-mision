@@ -1,0 +1,14 @@
+{
+  "name": "Logística Misión",
+  "short_name": "Logística",
+  "description": "Pedidos de los parajes y compras del equipo de logística",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f8f7",
+  "theme_color": "#1f6f5c",
+  "lang": "es",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
