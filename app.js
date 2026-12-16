@@ -28,15 +28,37 @@
     };
   }
 
+  function copiaMenus() { return MENUS_INICIALES.map(function (m) { return { id: uid(), nombre: m.nombre, ingredientes: m.ingredientes.map(function (i) { return Object.assign({}, i); }) }; }); }
+
+  // Pone al día los datos guardados en celulares que ya usaban una versión anterior.
+  function migrar(d) {
+    if ((d.migracion || 1) < 2) {
+      var clave = function (n) { return Parser.normalizar(n); };
+      CATALOGO_INICIAL.forEach(function (ci) {
+        var c = d.catalogo.find(function (x) { return clave(x.nombre) === clave(ci.nombre); });
+        if (c) {
+          if (ci.pesoPieza && c.pesoPieza == null) c.pesoPieza = ci.pesoPieza;
+          if (ci.gramos && c.gramos == null) c.gramos = ci.gramos;
+        } else if (["Lentejas en lata 300g", "Mayonesa 475g", "Zapallito"].indexOf(ci.nombre) >= 0) {
+          d.catalogo.push(Object.assign({ id: uid() }, ci));
+        }
+      });
+      if (!d.menus) d.menus = copiaMenus();
+      d.migracion = 2;
+    }
+    return d;
+  }
+
   function cargar() {
     try {
       var d = JSON.parse(localStorage.getItem(CLAVE));
-      if (d && d.version) return d;
+      if (d && d.version) return migrar(d);
     } catch (e) { /* datos dañados: se empieza de cero */ }
-    return inicial();
+    return migrar(inicial());
   }
 
   var db = cargar();
+  try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch (e) { /* se reintenta al guardar */ }
 
   function guardar() {
     try {
@@ -133,6 +155,7 @@
     if (!db.borrador) {
       db.borrador = { paraje: (parajes()[0] || {}).codigo || "", fecha: manana(), responsable: db.config.nombre, personas: "", nota: "", cant: {}, extras: [] };
     }
+    if (!db.borrador.piezas) db.borrador.piezas = {};
     return db.borrador;
   }
 
@@ -149,12 +172,65 @@
     return lineas.join("\n");
   }
 
+  function arriba10(x) { return Math.ceil(x * 10 - 1e-9) / 10; }
+  function kgDePiezas(c, n) { return arriba10(n * c.pesoPieza); }
+  function textoPiezas(n) { return "≈ " + cant(n) + (n === 1 ? " pieza" : " piezas"); }
+
+  // Cantidades sugeridas de un menú para n personas, en la unidad de venta.
+  function sugerencia(menu, personas) {
+    var l = [];
+    (menu.ingredientes || []).forEach(function (ing) {
+      var c = itemPorNombre(ing.item);
+      var g = num(ing.gramos) * personas;
+      if (!c || !(g > 0)) { l.push({ nombre: ing.item, falta: !c ? "no está en el catálogo" : "sin gramos" }); return; }
+      if (c.unidad === "kg" || c.unidad === "L") l.push({ c: c, cantidad: arriba10(g / 1000) });
+      else if (c.gramos > 0) l.push({ c: c, cantidad: Math.ceil(g / c.gramos - 1e-9) });
+      else l.push({ nombre: c.nombre, falta: "falta el contenido en gramos (Datos > Catálogo)" });
+    });
+    // un mismo producto puede aparecer dos veces en un menú: se suman
+    var unido = [];
+    l.forEach(function (x) {
+      var y = x.c && unido.find(function (z) { return z.c && z.c.id === x.c.id; });
+      if (y) y.cantidad = redondear(y.cantidad + x.cantidad, 3); else unido.push(x);
+    });
+    return unido;
+  }
+
+  function menuElegido() {
+    var m = db.menus || [];
+    return m.find(function (x) { return x.id === est.menu; }) || m[0];
+  }
+
+  function vistaMenu(b) {
+    var menus = db.menus || [];
+    if (!menus.length) return "";
+    var m = menuElegido();
+    var personas = num(est.menuPersonas || b.personas) || 0;
+    var h = '<details class="tarjeta"' + (est.menuAbierto ? " open" : "") + '><summary>Armar con un menú</summary>' +
+      '<p class="ayuda">Elige el plato y cuántas personas comen. La app sugiere las cantidades con los gramos por persona de la planilla de menús.</p>' +
+      '<div class="fila"><div style="flex:3 1 200px"><label>Plato</label><select data-menu-sel>' + opciones(menus, m.id, "id", "nombre") + "</select></div>" +
+      '<div><label>Personas</label><input type="number" inputmode="numeric" data-menu-personas value="' + (personas || "") + '" placeholder="Ej: 30"></div></div>';
+    if (personas > 0) {
+      h += '<table class="previa-tabla"><tr><th class="num">Sugerido</th><th>Unidad</th><th>Producto</th></tr>';
+      sugerencia(m, personas).forEach(function (x) {
+        if (x.falta) { h += '<tr><td class="num">—</td><td></td><td>' + esc(x.nombre) + ' <small class="gris">(' + esc(x.falta) + ")</small></td></tr>"; return; }
+        h += '<tr><td class="num"><b>' + cant(x.cantidad) + "</b></td><td>" + esc(x.c.unidad) + "</td><td>" + esc(x.c.nombre) +
+          (x.c.pesoPieza ? ' <small class="gris">(' + textoPiezas(Math.round(x.cantidad / x.c.pesoPieza)) + ")</small>" : "") + "</td></tr>";
+      });
+      h += "</table>" + '<button class="btn" data-acc="sumar-menu">Sumar al pedido</button>' +
+        '<p class="ayuda">Se suma a lo que ya marcaste. Después puedes cambiar cualquier cantidad.</p>';
+    } else {
+      h += '<p class="ayuda">Pon cuántas personas para ver las cantidades.</p>';
+    }
+    return h + "</details>";
+  }
+
   // Lo que va pidiendo, en el orden del mensaje: [{cantidad, unidad, nombre, id?, extra?}]
   function lineasPedido(b) {
     var l = [];
     db.catalogo.forEach(function (c) {
       var n = b.cant[c.id];
-      if (n > 0) l.push({ cantidad: n, unidad: c.unidad, nombre: c.nombre, id: c.id });
+      if (n > 0) l.push({ cantidad: n, unidad: c.unidad, nombre: c.nombre, id: c.id, piezas: b.piezas[c.id] });
     });
     b.extras.forEach(function (x, i) { if (x.cantidad > 0 && x.nombre) l.push({ cantidad: x.cantidad, unidad: x.unidad, nombre: x.nombre, extra: i }); });
     return l;
@@ -167,6 +243,7 @@
     l.forEach(function (x) {
       var quitar = x.id ? 'data-acc="quitar-previa" data-id="' + x.id + '"' : 'data-acc="quitar-extra" data-i="' + x.extra + '"';
       h += '<tr><td class="num"><b>' + esc(cant(x.cantidad)) + "</b></td><td>" + esc(x.unidad) + "</td><td>" + esc(x.nombre) +
+        (x.piezas ? ' <small class="gris">(' + esc(cant(x.piezas)) + " piezas)</small>" : "") +
         '</td><td class="num"><button class="btn chico peligro" ' + quitar + ' aria-label="Quitar">×</button></td></tr>';
     });
     h += "</table>";
@@ -199,20 +276,24 @@
       (porCat[c.categoria || "Otros"] = porCat[c.categoria || "Otros"] || []).push(c);
     });
 
-    var h = '<h2>Pedido del paraje</h2><p class="ayuda">Marca lo que necesitan y toca Enviar. Funciona sin señal: el mensaje sale por WhatsApp cuando haya.</p>';
+    var h = '<h2>Pedido del paraje</h2><p class="ayuda">Marca lo que necesitan y toca Enviar. Funciona sin señal: el mensaje sale por WhatsApp cuando haya. Las verduras van en kilos: si las cuentas por pieza, escribe las piezas y la app las pasa a kilos.</p>';
     h += '<div class="tarjeta"><div class="fila">' +
       '<div><label>Paraje</label><select data-b="paraje">' + opciones(parajes(), b.paraje, "codigo", "nombre") + "</select></div>" +
       '<div><label>Para el día</label><input type="date" data-b="fecha" value="' + esc(b.fecha) + '"></div></div>' +
       '<div class="fila"><div><label>Responsable</label><input data-b="responsable" value="' + esc(b.responsable) + '" placeholder="Tu nombre"></div>' +
       '<div><label>Personas en el paraje</label><input type="number" inputmode="numeric" data-b="personas" value="' + esc(b.personas) + '"></div></div></div>';
 
+    h += vistaMenu(b);
     h += '<input class="buscar" type="search" placeholder="Buscar producto" data-accion-input="buscar" value="' + esc(est.buscar) + '">';
     h += '<div class="tarjeta">';
     Object.keys(porCat).forEach(function (cat) {
       h += "<h3>" + esc(cat) + "</h3>";
       porCat[cat].forEach(function (c) {
         var n = b.cant[c.id] || 0;
-        h += '<div class="item' + (n > 0 ? " con-cantidad" : "") + '"><div class="nombre">' + esc(c.nombre) + "<small>" + esc(c.unidad) + "</small></div>" +
+        var pz = b.piezas[c.id];
+        h += '<div class="item' + (n > 0 ? " con-cantidad" : "") + '"><div class="nombre">' + esc(c.nombre) + "<small>" + esc(c.unidad) + "</small>" +
+          (c.pesoPieza ? '<span class="piezas">o en piezas: <input inputmode="numeric" data-pz="' + c.id + '" value="' + (pz ? cant(pz) : "") + '" placeholder="0"></span>' : "") +
+          "</div>" +
           '<div class="paso"><button data-acc="menos" data-id="' + c.id + '">−</button>' +
           '<input inputmode="decimal" data-cant="' + c.id + '" value="' + (n ? cant(n) : "") + '" placeholder="0">' +
           '<button data-acc="mas" data-id="' + c.id + '">+</button></div></div>';
@@ -261,12 +342,12 @@
         '<div><label>Responsable</label><input data-r="responsable" value="' + esc(r.responsable) + '"></div>' +
         '<div><label>Personas</label><input type="number" data-r="personas" value="' + esc(r.personas || "") + '"></div></div>';
       r.items.forEach(function (it, i) {
-        h += '<div class="item' + (it.revisar ? " revisar" : "") + '" style="flex-wrap:wrap">' +
+        h += '<div class="item' + (it.revisar || it.convertido ? " revisar" : "") + '" style="flex-wrap:wrap">' +
           '<input style="width:70px" inputmode="decimal" data-ri="cantidad" data-i="' + i + '" value="' + esc(cant(it.cantidad)) + '">' +
           '<select style="width:70px" data-ri="unidad" data-i="' + i + '">' + opciones(UNIDADES, it.unidad) + "</select>" +
           '<select style="flex:1;min-width:160px" data-ri="itemId" data-i="' + i + '"><option value="">Nuevo: ' + esc(it.nombre) + "</option>" + opciones(db.catalogo, it.itemId, "id", "nombre") + "</select>" +
           '<button class="btn chico peligro" data-acc="quitar-ri" data-i="' + i + '">×</button>' +
-          (it.texto ? '<small style="width:100%;color:#5f6b67">' + esc(it.texto) + "</small>" : "") + "</div>";
+          (it.texto ? '<small style="width:100%;color:#5f6b67">' + esc(it.texto) + (it.piezas ? " → " + esc(cant(it.piezas)) + " piezas pasadas a kilos con el peso promedio" : "") + "</small>" : "") + "</div>";
       });
       if (r.nota) h += '<p class="ayuda">Nota: ' + esc(r.nota) + "</p>";
       h += '<button class="btn" data-acc="guardar-pedido">Guardar pedido</button><button class="btn sec" data-acc="descartar">Descartar</button></div>';
@@ -519,9 +600,28 @@
         '<select style="width:70px" data-cat="unidad" data-id="' + c.id + '">' + opciones(UNIDADES, c.unidad) + "</select>" +
         '<input style="flex:1;min-width:110px" data-cat="categoria" data-id="' + c.id + '" value="' + esc(c.categoria || "") + '" placeholder="Categoría">' +
         '<input style="width:80px" inputmode="decimal" data-cat="litros" data-id="' + c.id + '" value="' + esc(c.litros || "") + '" placeholder="Litros">' +
+        '<input style="width:96px" inputmode="decimal" data-cat="pesoPieza" data-id="' + c.id + '" value="' + esc(c.pesoPieza ? decimalComa(c.pesoPieza) : "") + '" placeholder="kg x pieza">' +
+        '<input style="width:96px" inputmode="decimal" data-cat="gramos" data-id="' + c.id + '" value="' + esc(c.gramos || "") + '" placeholder="g x unidad">' +
         '<button class="btn chico peligro" data-acc="borrar-cat" data-id="' + c.id + '">×</button></div>';
     });
-    h += '<button class="btn sec" data-acc="agregar-cat">Agregar producto</button><p class="ayuda">"Litros" solo para el agua: así se suman los litros que consume cada paraje.</p></details>';
+    h += '<button class="btn sec" data-acc="agregar-cat">Agregar producto</button><p class="ayuda">"Litros" solo para el agua: así se suman los litros que consume cada paraje. "kg x pieza" es el peso promedio de una pieza (una cebolla, un tomate) para pasar piezas a kilos. "g x unidad" es el contenido de una unidad de venta (un paquete de fideos de 500 g) para calcular los menús.</p></details>';
+
+    var menus = db.menus || [];
+    h += '<details class="tarjeta"><summary>Menús (' + menus.length + ")</summary>" +
+      '<p class="ayuda">Gramos por persona de cada ingrediente. Con esto la pestaña Pedir sugiere cantidades.</p>';
+    menus.forEach(function (m, i) {
+      h += '<div class="menu-ed"><div class="item"><input data-menu-nombre data-m="' + i + '" value="' + esc(m.nombre) + '"><button class="btn chico peligro" data-acc="borrar-menu" data-m="' + i + '">Borrar</button></div>';
+      m.ingredientes.forEach(function (ing, j) {
+        var existe = itemPorNombre(ing.item);
+        h += '<div class="item"><select style="flex:1" data-ing="item" data-m="' + i + '" data-j="' + j + '">' +
+          (existe ? "" : '<option value="' + esc(ing.item) + '" selected>' + esc(ing.item) + " (no está en el catálogo)</option>") +
+          db.catalogo.map(function (c) { return '<option value="' + esc(c.nombre) + '"' + (existe && c.id === existe.id ? " selected" : "") + ">" + esc(c.nombre) + "</option>"; }).join("") + "</select>" +
+          '<input style="width:72px" inputmode="decimal" data-ing="gramos" data-m="' + i + '" data-j="' + j + '" value="' + esc(ing.gramos || "") + '"><small>g</small>' +
+          '<button class="btn chico peligro" data-acc="quitar-ing" data-m="' + i + '" data-j="' + j + '">×</button></div>';
+      });
+      h += '<button class="btn chico sec" data-acc="agregar-ing" data-m="' + i + '">Agregar ingrediente</button></div>';
+    });
+    h += '<button class="btn sec" data-acc="agregar-menu">Agregar plato</button><button class="btn sec" data-acc="menus-originales">Volver a los menús de la planilla</button></details>';
 
     h += '<details class="tarjeta"><summary>Tiendas (' + db.tiendas.length + ")</summary>";
     db.tiendas.forEach(function (t, i) {
@@ -538,7 +638,7 @@
     h += '<button class="btn sec" data-acc="agregar-destino">Agregar destino</button><p class="ayuda">La letra es la que va en la columna Destino de la planilla.</p></details>';
 
     h += '<details class="tarjeta"><summary>Borrar todo</summary><p class="ayuda">Borra pedidos, compras y ajustes de este celular. Haz un respaldo antes.</p><button class="btn peligro" data-acc="borrar-todo">Borrar todos los datos</button></details>';
-    h += '<p class="ayuda">Versión 1 · Los datos quedan solo en este celular hasta que los exportes.</p>';
+    h += '<p class="ayuda">Versión 3 · Los datos quedan solo en este celular hasta que los exportes.</p>';
     return h;
   }
 
@@ -603,8 +703,8 @@
   // ---------- Acciones ----------
 
   var acciones = {
-    "mas": function (el) { var b = borrador(), c = itemPorId(el.dataset.id); b.cant[c.id] = redondear((b.cant[c.id] || 0) + pasoDe(c), 3); guardar(); render(); },
-    "menos": function (el) { var b = borrador(), c = itemPorId(el.dataset.id); b.cant[c.id] = Math.max(0, redondear((b.cant[c.id] || 0) - pasoDe(c), 3)); guardar(); render(); },
+    "mas": function (el) { var b = borrador(), c = itemPorId(el.dataset.id); delete b.piezas[c.id]; b.cant[c.id] = redondear((b.cant[c.id] || 0) + pasoDe(c), 3); guardar(); render(); },
+    "menos": function (el) { var b = borrador(), c = itemPorId(el.dataset.id); delete b.piezas[c.id]; b.cant[c.id] = Math.max(0, redondear((b.cant[c.id] || 0) - pasoDe(c), 3)); guardar(); render(); },
     "agregar-extra": function () {
       var n = document.getElementById("extra-nombre").value.trim();
       if (!n) return avisar("Escribe el producto");
@@ -616,7 +716,26 @@
       borrador().extras.push({ nombre: leido.nombre || n, unidad: u, cantidad: q });
       guardar(); render();
     },
-    "quitar-previa": function (el) { delete borrador().cant[el.dataset.id]; guardar(); render(); },
+    "quitar-previa": function (el) { var b = borrador(); delete b.cant[el.dataset.id]; delete b.piezas[el.dataset.id]; guardar(); render(); },
+    "sumar-menu": function () {
+      var b = borrador(), m = menuElegido(), personas = num(est.menuPersonas || b.personas);
+      if (!m || !(personas > 0)) return avisar("Pon cuántas personas");
+      var n = 0;
+      sugerencia(m, personas).forEach(function (x) {
+        if (!x.c) return;
+        delete b.piezas[x.c.id];
+        b.cant[x.c.id] = redondear((b.cant[x.c.id] || 0) + x.cantidad, 3); n++;
+      });
+      if (!b.personas) b.personas = String(personas);
+      b.nota = (b.nota ? b.nota + ". " : "") + "Menú: " + m.nombre + " (" + personas + " personas)";
+      guardar(); est.menuAbierto = false; render();
+      avisar(n + " productos sumados al pedido");
+    },
+    "agregar-menu": function () { db.menus = db.menus || []; db.menus.push({ id: uid(), nombre: "Nuevo plato", ingredientes: [] }); guardar(); render(); },
+    "borrar-menu": function (el) { if (!confirm("¿Borrar este menú?")) return; db.menus.splice(Number(el.dataset.m), 1); guardar(); render(); },
+    "agregar-ing": function (el) { db.menus[Number(el.dataset.m)].ingredientes.push({ item: (db.catalogo[0] || {}).nombre || "", gramos: 0 }); guardar(); render(); },
+    "quitar-ing": function (el) { db.menus[Number(el.dataset.m)].ingredientes.splice(Number(el.dataset.j), 1); guardar(); render(); },
+    "menus-originales": function () { if (!confirm("¿Volver a los menús de la planilla? Se pierden los cambios hechos aquí.")) return; db.menus = copiaMenus(); guardar(); render(); },
     "ver-previa": function () { var p = document.getElementById("previa"); if (p) p.scrollIntoView({ behavior: "smooth", block: "start" }); },
     "quitar-extra": function (el) { borrador().extras.splice(Number(el.dataset.i), 1); guardar(); render(); },
     "enviar-wpp": function () {
@@ -654,7 +773,9 @@
           c = itemPorNombre(it.nombre);
           if (!c) { c = { id: uid(), nombre: it.nombre, unidad: it.unidad, categoria: "Otros", precioRef: 0 }; db.catalogo.push(c); }
         }
-        return { id: uid(), itemId: c.id, nombre: c.nombre, unidad: it.unidad || c.unidad, cantidad: num(it.cantidad) };
+        var r2 = { id: uid(), itemId: c.id, nombre: c.nombre, unidad: it.unidad || c.unidad, cantidad: num(it.cantidad) };
+        if (it.piezas) r2.piezas = it.piezas;
+        return r2;
       });
       db.pedidos.push({ id: uid(), paraje: r.paraje, fecha: r.fecha, responsable: r.responsable, personas: num(r.personas) || null, nota: r.nota, items: items, texto: est.textoRecibir, creado: Date.now() });
       guardar();
@@ -748,8 +869,20 @@
   vista.addEventListener("input", function (e) {
     var el = e.target, d = el.dataset;
     if (d.b) { borrador()[d.b] = el.value; guardar(); actualizarPrevia(); }
+    else if (d.pz) {
+      var bz = borrador(), cz = itemPorId(d.pz), np = num(el.value);
+      if (np > 0) { bz.piezas[d.pz] = np; bz.cant[d.pz] = kgDePiezas(cz, np); } else { delete bz.piezas[d.pz]; delete bz.cant[d.pz]; }
+      guardar();
+      var kg = vista.querySelector('[data-cant="' + d.pz + '"]'); if (kg) kg.value = bz.cant[d.pz] ? cant(bz.cant[d.pz]) : "";
+      var filaz = el.closest(".item"); if (filaz) filaz.classList.toggle("con-cantidad", bz.cant[d.pz] > 0);
+      actualizarPrevia();
+    }
+    else if (d.menuPersonas !== undefined) { est.menuPersonas = el.value; }
+    else if (d.menuNombre !== undefined) { db.menus[Number(d.m)].nombre = el.value; guardar(); }
+    else if (d.ing === "gramos") { db.menus[Number(d.m)].ingredientes[Number(d.j)].gramos = num(el.value); guardar(); }
     else if (d.cant) {
-      var b = borrador(); b.cant[d.cant] = num(el.value); guardar();
+      var b = borrador(); b.cant[d.cant] = num(el.value); delete b.piezas[d.cant]; guardar();
+      var pzIn = vista.querySelector('[data-pz="' + d.cant + '"]'); if (pzIn) pzIn.value = "";
       var fila = el.closest(".item"); if (fila) fila.classList.toggle("con-cantidad", b.cant[d.cant] > 0);
       actualizarPrevia();
     }
@@ -768,7 +901,7 @@
     else if (d.config) { db.config[d.config] = el.value.trim(); guardar(); }
     else if (d.cat) {
       var c = itemPorId(d.id);
-      c[d.cat] = d.cat === "litros" ? (num(el.value) || undefined) : el.value;
+      c[d.cat] = ["litros", "pesoPieza", "gramos"].indexOf(d.cat) >= 0 ? (num(el.value) || undefined) : el.value;
       guardar();
     }
     else if (d.tienda) { db.tiendas[Number(d.i)][d.tienda] = el.value; guardar(); }
@@ -778,7 +911,10 @@
   vista.addEventListener("change", function (e) {
     var el = e.target, d = el.dataset;
     if (d.b === "paraje" || d.b === "fecha") { borrador()[d.b] = el.value; guardar(); actualizarPrevia(); }
-    else if (d.cant) { render(); }
+    else if (d.cant || d.pz) { render(); }
+    else if (d.menuSel !== undefined) { est.menu = el.value; est.menuAbierto = true; render(); }
+    else if (d.menuPersonas !== undefined) { est.menuPersonas = el.value; est.menuAbierto = true; render(); }
+    else if (d.ing === "item") { db.menus[Number(d.m)].ingredientes[Number(d.j)].item = el.value; guardar(); }
     else if (d.ri === "itemId") {
       var it = est.recibir.items[Number(d.i)], c = itemPorId(el.value);
       it.itemId = el.value; if (c) { it.unidad = c.unidad; it.revisar = false; } render();

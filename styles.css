@@ -95,3 +95,9 @@ details summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
   border: 1px solid var(--borde); border-radius: 12px; padding: 6px 6px 6px 12px; margin-top: 8px;
 }
 .previa-barra .btn { margin: 0; }
+
+.piezas { display: block; font-size: 13px; color: var(--gris); margin-top: 2px; }
+.piezas input { width: 56px; padding: 4px 6px; margin-left: 4px; display: inline-block; }
+small.gris, .gris { color: var(--gris); }
+.menu-ed { border-bottom: 1px solid var(--borde); padding-bottom: 8px; margin-bottom: 8px; }
+.menu-ed .item input[data-menu-nombre] { font-weight: 600; }

@@ -2,7 +2,7 @@
 
 App para el equipo de logística de la misión (Añatuya, enero 2027). Sirve para:
 
-- **Pedir:** el responsable de cada paraje arma el pedido del día siguiente tocando productos y lo manda por WhatsApp. Funciona sin señal; el mensaje sale cuando hay.
+- **Pedir:** el responsable de cada paraje arma el pedido del día siguiente tocando productos y lo manda por WhatsApp. Funciona sin señal; el mensaje sale cuando hay. Muestra una vista previa del pedido, deja pedir verduras por piezas (las pasa a kilos con un peso promedio) y sugiere cantidades a partir de un menú y la cantidad de personas.
 - **Recibir:** quien coordina pega el mensaje de WhatsApp (el de la app o uno escrito a mano, como "3 kg de papa, fideos x4") y la app lo ordena en una lista.
 - **Comprar:** en el pueblo, se marca cada producto de la lista con precio, cantidad, tienda, lugar, ticket y quién pagó.
 - **Resumen:** gasto por día y paraje, por producto, litros de agua por paraje (y por persona) y cuánto pagó cada uno.
