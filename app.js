@@ -143,19 +143,54 @@
     if (b.responsable) lineas.push("Responsable: " + b.responsable);
     if (b.personas) lineas.push("Personas: " + b.personas);
     lineas.push("---");
-    db.catalogo.forEach(function (c) {
-      var n = b.cant[c.id];
-      if (n > 0) lineas.push(cant(n) + " | " + c.unidad + " | " + c.nombre);
-    });
-    b.extras.forEach(function (x) { if (x.cantidad > 0 && x.nombre) lineas.push(cant(x.cantidad) + " | " + x.unidad + " | " + x.nombre); });
+    lineasPedido(b).forEach(function (x) { lineas.push(cant(x.cantidad) + " | " + x.unidad + " | " + x.nombre); });
     lineas.push("---");
     if (b.nota) lineas.push("Nota: " + b.nota);
     return lineas.join("\n");
   }
 
+  // Lo que va pidiendo, en el orden del mensaje: [{cantidad, unidad, nombre, id?, extra?}]
+  function lineasPedido(b) {
+    var l = [];
+    db.catalogo.forEach(function (c) {
+      var n = b.cant[c.id];
+      if (n > 0) l.push({ cantidad: n, unidad: c.unidad, nombre: c.nombre, id: c.id });
+    });
+    b.extras.forEach(function (x, i) { if (x.cantidad > 0 && x.nombre) l.push({ cantidad: x.cantidad, unidad: x.unidad, nombre: x.nombre, extra: i }); });
+    return l;
+  }
+
+  function previaHTML(b) {
+    var l = lineasPedido(b);
+    if (!l.length) return '<p class="ayuda">Todavía no marcaste nada. Lo que elijas aparece aquí.</p>';
+    var h = '<table class="previa-tabla"><tr><th class="num">Cant.</th><th>Unidad</th><th>Producto</th><th></th></tr>';
+    l.forEach(function (x) {
+      var quitar = x.id ? 'data-acc="quitar-previa" data-id="' + x.id + '"' : 'data-acc="quitar-extra" data-i="' + x.extra + '"';
+      h += '<tr><td class="num"><b>' + esc(cant(x.cantidad)) + "</b></td><td>" + esc(x.unidad) + "</td><td>" + esc(x.nombre) +
+        '</td><td class="num"><button class="btn chico peligro" ' + quitar + ' aria-label="Quitar">×</button></td></tr>';
+    });
+    h += "</table>";
+    h += '<details class="previa-msj"><summary>Ver el mensaje tal como sale</summary><pre>' + esc(textoPedido(b)) + "</pre></details>";
+    return h;
+  }
+
+  function textoBarra(n) { return n === 1 ? "1 producto en el pedido" : n + " productos en el pedido"; }
+
+  // Actualiza la vista previa sin redibujar todo, para no cerrar el teclado.
+  function actualizarPrevia() {
+    var b = borrador(), n = lineasPedido(b).length;
+    var cuerpo = document.getElementById("previa-cuerpo");
+    if (cuerpo) {
+      var abierto = cuerpo.querySelector("details.previa-msj");
+      cuerpo.innerHTML = previaHTML(b);
+      if (abierto && abierto.open) { var d = cuerpo.querySelector("details.previa-msj"); if (d) d.open = true; }
+    }
+    document.querySelectorAll("[data-total-pedido]").forEach(function (el) { el.textContent = textoBarra(n); });
+  }
+
   function vistaPedir() {
     var b = borrador();
-    var total = Object.keys(b.cant).filter(function (k) { return b.cant[k] > 0; }).length + b.extras.length;
+    var total = lineasPedido(b).length;
     var filtro = Parser.normalizar(est.buscar);
     var porCat = {};
     db.catalogo.forEach(function (c) {
@@ -196,11 +231,15 @@
 
     h += '<div class="tarjeta"><label>Nota (opcional)</label><input data-b="nota" value="' + esc(b.nota) + '" placeholder="Ej: hay 3 chicos celíacos"></div>';
 
-    h += '<div class="tarjeta"><p><b>' + total + "</b> productos en el pedido.</p>" +
+    h += '<div class="tarjeta" id="previa"><h3>Vista previa del pedido</h3><div id="previa-cuerpo">' + previaHTML(b) + "</div></div>";
+
+    h += '<div class="tarjeta"><p><b data-total-pedido>' + textoBarra(total) + "</b></p>" +
       '<button class="btn ancho" data-acc="enviar-wpp">Enviar por WhatsApp</button>' +
       (navigator.share ? '<button class="btn sec" data-acc="compartir-pedido">Compartir</button>' : "") +
       '<button class="btn sec" data-acc="copiar-pedido">Copiar texto</button>' +
       '<button class="btn peligro" data-acc="vaciar-pedido">Vaciar</button></div>';
+    // barra fija con el total, para ver el pedido desde cualquier parte de la lista
+    h += '<div class="previa-barra"><span data-total-pedido>' + textoBarra(total) + '</span><button class="btn chico" data-acc="ver-previa">Ver pedido</button></div>';
     return h;
   }
 
@@ -577,6 +616,8 @@
       borrador().extras.push({ nombre: leido.nombre || n, unidad: u, cantidad: q });
       guardar(); render();
     },
+    "quitar-previa": function (el) { delete borrador().cant[el.dataset.id]; guardar(); render(); },
+    "ver-previa": function () { var p = document.getElementById("previa"); if (p) p.scrollIntoView({ behavior: "smooth", block: "start" }); },
     "quitar-extra": function (el) { borrador().extras.splice(Number(el.dataset.i), 1); guardar(); render(); },
     "enviar-wpp": function () {
       var t = textoPedido(borrador());
@@ -706,8 +747,12 @@
   // Mientras se escribe se guarda sin redibujar, para no perder el teclado.
   vista.addEventListener("input", function (e) {
     var el = e.target, d = el.dataset;
-    if (d.b) { borrador()[d.b] = el.value; guardar(); }
-    else if (d.cant) { var b = borrador(); b.cant[d.cant] = num(el.value); guardar(); }
+    if (d.b) { borrador()[d.b] = el.value; guardar(); actualizarPrevia(); }
+    else if (d.cant) {
+      var b = borrador(); b.cant[d.cant] = num(el.value); guardar();
+      var fila = el.closest(".item"); if (fila) fila.classList.toggle("con-cantidad", b.cant[d.cant] > 0);
+      actualizarPrevia();
+    }
     else if (d.accionInput === "buscar") { est.buscar = el.value; render(); var s = vista.querySelector("[data-accion-input=buscar]"); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
     else if (d.r) { est.recibir[d.r] = el.value; }
     else if (d.ri) { est.recibir.items[Number(d.i)][d.ri] = el.value; }
@@ -732,7 +777,7 @@
 
   vista.addEventListener("change", function (e) {
     var el = e.target, d = el.dataset;
-    if (d.b === "paraje" || d.b === "fecha") { borrador()[d.b] = el.value; guardar(); }
+    if (d.b === "paraje" || d.b === "fecha") { borrador()[d.b] = el.value; guardar(); actualizarPrevia(); }
     else if (d.cant) { render(); }
     else if (d.ri === "itemId") {
       var it = est.recibir.items[Number(d.i)], c = itemPorId(el.value);
