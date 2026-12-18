@@ -368,11 +368,35 @@
             (c.cantidad > 0 ? "<small>comprado " + cant(c.cantidad) + " · " + plata(c.costo) + "</small>" : "") + "</div></div>";
         });
         if (p.nota) h += '<p class="ayuda">Nota: ' + esc(p.nota) + "</p>";
+        h += '<button class="btn chico" data-acc="checklist-wpp" data-id="' + p.id + '">Mandar check list de entrega</button>' +
+          '<button class="btn chico sec" data-acc="checklist-copiar" data-id="' + p.id + '">Copiar check list</button>' +
+          (e.listos ? "" : '<p class="ayuda">Todavía no hay compras cargadas para este pedido.</p>');
         h += '<button class="btn chico peligro" data-acc="borrar-pedido" data-id="' + p.id + '">Borrar pedido</button>';
       }
       h += "</div>";
     });
     return h;
+  }
+
+  // Check list de entrega para que el responsable del paraje revise lo que recibió.
+  function diaAntes(f) { var d = new Date(f + "T12:00:00"); d.setDate(d.getDate() - 1); return iso(d); }
+  function checklistEntrega(p) {
+    var l = ["Entrega " + destino(p.paraje).nombre + " - para el " + fechaCorta(p.fecha), "Revisa y marca lo que llegó:"], faltan = [];
+    p.items.forEach(function (it) {
+      var c = compradoDe(p.id, it.id);
+      if (!(c.cantidad > 0)) { faltan.push("- " + cant(it.cantidad) + " " + it.unidad + " " + it.nombre); return; }
+      var nota = it.piezas ? " (pediste " + cant(it.piezas) + " piezas)" : (Math.abs(c.cantidad - it.cantidad) > 0.001 ? " (pediste " + cant(it.cantidad) + ")" : "");
+      l.push("[ ] " + cant(c.cantidad) + " " + it.unidad + " " + it.nombre + nota);
+    });
+    // compras sueltas para el mismo paraje, hechas el día anterior o el mismo día
+    var sueltas = db.compras.filter(function (c) { return !c.pedidoId && c.destino === p.paraje && (c.fecha === p.fecha || c.fecha === diaAntes(p.fecha)); });
+    if (sueltas.length) {
+      l.push("También va:");
+      sueltas.forEach(function (c) { l.push("[ ] " + cant(c.cantidad) + " " + c.unidad + " " + c.item); });
+    }
+    if (faltan.length) { l.push("No va en esta entrega:"); l = l.concat(faltan); }
+    l.push("Si falta algo o llegó mal, responde con el producto y la cantidad.");
+    return l.join("\n");
   }
 
   function compradoDe(pedidoId, itemPedidoId) {
@@ -467,7 +491,8 @@
     h += "<h2>Lista de compras</h2>";
     if (!pendientes.length) h += '<p class="ayuda">No hay pedidos pendientes. Los pedidos se guardan en Recibir.</p>';
     pendientes.forEach(function (p) {
-      h += '<div class="tarjeta"><b>' + esc(destino(p.paraje).nombre) + "</b> · para el " + fechaCorta(p.fecha) + (p.personas ? " · " + p.personas + " personas" : "");
+      h += '<div class="tarjeta"><b>' + esc(destino(p.paraje).nombre) + "</b> · para el " + fechaCorta(p.fecha) + (p.personas ? " · " + p.personas + " personas" : "") +
+        (estadoPedido(p).listos ? ' <button class="btn chico sec" data-acc="checklist-wpp" data-id="' + p.id + '">Check list de entrega</button>' : "");
       p.items.forEach(function (it) {
         var c = compradoDe(p.id, it.id);
         h += '<div class="item' + (c.cantidad > 0 ? " hecho" : "") + '"><div class="nombre">' + esc(cant(it.cantidad) + " " + it.unidad + " " + it.nombre) +
@@ -667,7 +692,7 @@
     h += '<button class="btn sec" data-acc="agregar-destino">Agregar destino</button><p class="ayuda">La letra es la que va en la columna Destino de la planilla.</p></details>';
 
     h += '<details class="tarjeta"><summary>Borrar todo</summary><p class="ayuda">Borra pedidos, compras y ajustes de este celular. Haz un respaldo antes.</p><button class="btn peligro" data-acc="borrar-todo">Borrar todos los datos</button></details>';
-    h += '<p class="ayuda">Versión 4 · Los datos quedan solo en este celular hasta que los exportes.</p>';
+    h += '<p class="ayuda">Versión 5 · Los datos quedan solo en este celular hasta que los exportes.</p>';
     return h;
   }
 
@@ -778,6 +803,14 @@
         "?subject=" + encodeURIComponent("Gastos misión " + fechaAR(dia)) + "&body=" + encodeURIComponent(reporteDia(dia));
     },
     "copiar-reporte": function (el) { copiar(reporteDia(el.dataset.dia)); },
+    "checklist-wpp": function (el) {
+      var p = db.pedidos.find(function (x) { return x.id === el.dataset.id; });
+      if (p) location.href = "whatsapp://send?text=" + encodeURIComponent(checklistEntrega(p));
+    },
+    "checklist-copiar": function (el) {
+      var p = db.pedidos.find(function (x) { return x.id === el.dataset.id; });
+      if (p) copiar(checklistEntrega(p));
+    },
     "compartir-pedido": function () { navigator.share({ text: textoPedido(borrador()) }).catch(function () {}); },
     "copiar-pedido": function () { copiar(textoPedido(borrador())); },
     "vaciar-pedido": function () {
