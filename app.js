@@ -18,7 +18,7 @@
     return {
       version: 1,
       dispositivo: uid(),
-      config: { nombre: "", whatsapp: "", mail: "" },
+      config: { nombre: "", whatsapp: "", mail: "", sheetUrl: "" },
       catalogo: CATALOGO_INICIAL.map(function (c) { return Object.assign({ id: uid() }, c); }),
       tiendas: TIENDAS_INICIALES.map(function (t) { return Object.assign({}, t); }),
       destinos: DESTINOS_INICIALES.map(function (d) { return Object.assign({}, d); }),
@@ -61,6 +61,7 @@
   try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch (e) { /* se reintenta al guardar */ }
 
   function guardar() {
+    if (typeof programarEnvio === "function") programarEnvio();
     try {
       localStorage.setItem(CLAVE, JSON.stringify(db));
     } catch (e) {
@@ -537,8 +538,8 @@
     var c = {
       id: f.id, fecha: f.fecha, destino: f.destino, item: f.item.trim(), unidad: f.unidad,
       cantidad: q, pUnit: redondear(num(f.pUnit), 2), costo: redondear(f.costo !== "" ? num(f.costo) : num(f.pUnit) * q, 2),
-      obs: f.obs.trim(), tienda: f.tienda.trim(), origen: f.origen.trim(), link: f.link || "",
-      ticket: f.ticket.trim(), pagadoPor: f.pagadoPor.trim(), pedidoId: f.pedidoId, pedidoItemId: f.pedidoItemId,
+      obs: String(f.obs || "").trim(), tienda: String(f.tienda || "").trim(), origen: String(f.origen || "").trim(), link: f.link || "",
+      ticket: String(f.ticket || "").trim(), pagadoPor: String(f.pagadoPor || "").trim(), pedidoId: f.pedidoId, pedidoItemId: f.pedidoItemId,
       creado: f.creado || Date.now(), dispositivo: f.dispositivo || db.dispositivo,
     };
     if (!c.pUnit && c.costo) c.pUnit = redondear(c.costo / q, 2);
@@ -638,6 +639,13 @@
       '<label>Mail al que va el reporte de gastos del día</label><input data-config="mail" type="email" inputmode="email" autocomplete="off" value="' + esc(db.config.mail || "") + '" placeholder="nombre@correo.com">' +
       '<p class="ayuda">Puedes poner varios separados por coma. El botón para mandarlo está en Comprar, debajo de las compras del día.</p></div>';
 
+    var s = sincro(), np = cuantosPendientes();
+    h += '<h2>Google Sheets</h2><div class="tarjeta"><p class="ayuda">Las compras se mandan solas a la hoja Compras de la planilla cuando hay señal. Sin señal quedan guardadas aquí y salen después.</p>' +
+      '<label>Dirección del script (termina en /exec)</label><input data-config="sheetUrl" inputmode="url" autocomplete="off" value="' + esc(db.config.sheetUrl || "") + '" placeholder="https://script.google.com/macros/s/.../exec">' +
+      (db.config.sheetUrl ? '<p class="ayuda">' + (np ? np + " sin enviar" : "Todo enviado") + (s.ultimo ? " · último envío " + new Date(s.ultimo).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "") +
+        (s.error ? " · " + esc(s.error) : "") + "</p>" : '<p class="ayuda">Los pasos para crear el script están en la guía del repositorio (apps-script/Codigo.gs).</p>') +
+      '<button class="btn" data-acc="enviar-sheet">Enviar ahora</button><button class="btn sec" data-acc="probar-sheet">Probar conexión</button></div>';
+
     h += '<h2>Pasar a la planilla</h2><div class="tarjeta"><p class="ayuda">Copia las compras con las mismas columnas que la hoja "Compras" (ID, Fecha, Destino, Ítem, Unidad, P_unit, Cantidad, Costo, Observación, Tienda, Origen, Link) más Pagó, Ticket y Paraje del pedido. En Google Sheets, toca la primera celda vacía y pega.</p>' +
       '<button class="btn" data-acc="copiar-sheets">Copiar compras para la planilla</button>' +
       '<button class="btn sec" data-acc="csv-compras">Descargar CSV de compras</button>' +
@@ -692,7 +700,7 @@
     h += '<button class="btn sec" data-acc="agregar-destino">Agregar destino</button><p class="ayuda">La letra es la que va en la columna Destino de la planilla.</p></details>';
 
     h += '<details class="tarjeta"><summary>Borrar todo</summary><p class="ayuda">Borra pedidos, compras y ajustes de este celular. Haz un respaldo antes.</p><button class="btn peligro" data-acc="borrar-todo">Borrar todos los datos</button></details>';
-    h += '<p class="ayuda">Versión 5 · Los datos quedan solo en este celular hasta que los exportes.</p>';
+    h += '<p class="ayuda">Versión 6 · Los datos quedan solo en este celular hasta que los exportes.</p>';
     return h;
   }
 
@@ -738,13 +746,81 @@
 
   // ---------- Dibujar ----------
 
+  // ---------- Envío a Google Sheets ----------
+  // Cada compra se manda al Apps Script de la planilla. Sin señal queda pendiente y se manda sola cuando vuelve.
+
+  function sincro() {
+    db.sincro = db.sincro || { enviadas: {}, borradas: [], ultimo: 0, error: "" };
+    return db.sincro;
+  }
+  function paraSheet(c) {
+    return { id: c.id, fecha: c.fecha, destino: destino(c.destino).nombre, item: c.item, unidad: c.unidad, pUnit: c.pUnit, cantidad: c.cantidad,
+      tienda: c.tienda || "", localidad: c.origen || "", ticket: c.ticket || "", pagadoPor: c.pagadoPor || "", obs: c.obs || "" };
+  }
+  function pendientesSheet() {
+    var s = sincro();
+    return db.compras.filter(function (c) { return s.enviadas[c.id] !== JSON.stringify(paraSheet(c)); });
+  }
+  function cuantosPendientes() { return db.config.sheetUrl ? pendientesSheet().length + sincro().borradas.length : 0; }
+
+  var enviando = false, temporizador = null;
+  function programarEnvio() {
+    clearTimeout(temporizador);
+    temporizador = setTimeout(function () { enviarSheet(false); }, 2000);
+  }
+
+  function enviarSheet(aMano) {
+    var url = (db.config.sheetUrl || "").trim();
+    if (!url) { if (aMano) avisar("Primero pega la dirección del script en Datos"); return Promise.resolve(); }
+    if (enviando) return Promise.resolve();
+    var s = sincro();
+    var lote = pendientesSheet().slice(0, 100).map(paraSheet), borradas = s.borradas.slice();
+    if (!lote.length && !borradas.length) { if (aMano) avisar("No hay nada pendiente"); return Promise.resolve(); }
+    if (!navigator.onLine && !aMano) return Promise.resolve();
+    enviando = true;
+    return fetch(url, { method: "POST", body: JSON.stringify({ compras: lote, borradas: borradas }), redirect: "follow" })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (!res || !res.ok) throw new Error((res && res.error) || "respuesta rara");
+        lote.forEach(function (c) { if ((res.guardadas || []).indexOf(c.id) >= 0) s.enviadas[c.id] = JSON.stringify(c); });
+        s.borradas = s.borradas.filter(function (id) { return borradas.indexOf(id) < 0; });
+        s.ultimo = Date.now(); s.error = "";
+        if (aMano) avisar("Enviado a la planilla: " + lote.length + " compras");
+      })
+      .catch(function (e) {
+        s.error = navigator.onLine ? "No se pudo enviar: " + e.message : "Sin señal";
+        if (aMano) avisar(s.error);
+      })
+      .then(function () {
+        enviando = false;
+        try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch (e) { /* nada */ }
+        pintarRed();
+        if (est.tab === "datos" && !document.activeElement.matches("input,textarea,select")) render();
+        if (!s.error && pendientesSheet().length) programarEnvio();
+      });
+  }
+
+  function probarSheet() {
+    var url = (db.config.sheetUrl || "").trim();
+    if (!url) return avisar("Primero pega la dirección del script");
+    fetch(url, { redirect: "follow" }).then(function (r) { return r.json(); })
+      .then(function (res) { avisar(res.ok ? "Conectado a " + res.planilla + ", hoja " + res.hoja : "El script no encuentra la hoja Compras"); })
+      .catch(function () { avisar(navigator.onLine ? "No responde. Revisa la dirección y que el acceso sea Cualquier usuario." : "Sin señal"); });
+  }
+
+  function pintarRed() {
+    var red = document.getElementById("estado-red");
+    if (!red) return;
+    var n = cuantosPendientes();
+    red.textContent = (navigator.onLine ? "Con señal" : "Sin señal · se guarda igual") + (n ? " · " + n + " sin enviar a la planilla" : "");
+  }
+
   function render() {
     var v = document.getElementById("vista");
     var t = est.tab;
     v.innerHTML = t === "pedir" ? vistaPedir() : t === "recibir" ? vistaRecibir() : t === "resumen" ? vistaResumen() : t === "datos" ? vistaDatos() : vistaComprar();
     document.querySelectorAll("#pestanas button").forEach(function (b) { b.classList.toggle("activa", b.dataset.tab === t); });
-    var red = document.getElementById("estado-red");
-    red.textContent = navigator.onLine ? "Con señal" : "Sin señal · se guarda igual";
+    pintarRed();
   }
 
   function irA(tab) {
@@ -811,6 +887,8 @@
       var p = db.pedidos.find(function (x) { return x.id === el.dataset.id; });
       if (p) copiar(checklistEntrega(p));
     },
+    "enviar-sheet": function () { enviarSheet(true); },
+    "probar-sheet": function () { probarSheet(); },
     "compartir-pedido": function () { navigator.share({ text: textoPedido(borrador()) }).catch(function () {}); },
     "copiar-pedido": function () { copiar(textoPedido(borrador())); },
     "vaciar-pedido": function () {
@@ -881,6 +959,8 @@
     },
     "borrar-compra": function () {
       if (!confirm("¿Borrar esta compra?")) return;
+      var s = sincro();
+      if (s.enviadas[est.form.id]) { s.borradas.push(est.form.id); delete s.enviadas[est.form.id]; }
       db.compras = db.compras.filter(function (x) { return x.id !== est.form.id; }); est.form = null; guardar(); render();
     },
 
@@ -1014,7 +1094,8 @@
     }
   });
 
-  window.addEventListener("online", render);
+  window.addEventListener("online", function () { render(); enviarSheet(false); });
+  setInterval(function () { if (cuantosPendientes()) enviarSheet(false); }, 60000);
   window.addEventListener("offline", render);
 
   // Guarda la app en el celular para que abra sin señal
@@ -1023,4 +1104,5 @@
   }
 
   render();
+  setTimeout(function () { enviarSheet(false); }, 1500);
 })();
