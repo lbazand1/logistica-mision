@@ -21,6 +21,7 @@ var CATALOGO_INICIAL = [
   { nombre: "Choclo en lata 340g", unidad: "u.", categoria: "Almacén", precioRef: 1750 },
   { nombre: "Jardinera caja 340g", unidad: "u.", categoria: "Almacén", precioRef: 1150, gramos: 340 },
   { nombre: "Lentejas en lata 300g", unidad: "u.", categoria: "Almacén", precioRef: 621, gramos: 300 },
+  { nombre: "Lentejas 500g", unidad: "u.", categoria: "Almacén", precioRef: 0, gramos: 500 },
   { nombre: "Mayonesa 475g", unidad: "u.", categoria: "Almacén", precioRef: 1005.55, gramos: 475 },
   { nombre: "Atún desmenuzado 170g", unidad: "u.", categoria: "Almacén", precioRef: 1899, gramos: 170 },
   { nombre: "Atún en lomitos 170g", unidad: "u.", categoria: "Almacén", precioRef: 3999.9, gramos: 170 },
@@ -38,6 +39,7 @@ var CATALOGO_INICIAL = [
   { nombre: "Carne especial en fetas", unidad: "kg", categoria: "Carnes", precioRef: 18400 },
   { nombre: "Pollo pata y muslo", unidad: "kg", categoria: "Carnes", precioRef: 4599 },
   { nombre: "Pollo pechuga", unidad: "kg", categoria: "Carnes", precioRef: 8700 },
+  { nombre: "Milanesas", unidad: "kg", categoria: "Carnes", precioRef: 0 },
 
   // Lácteos y huevos
   { nombre: "Leche 1 L", unidad: "u.", categoria: "Lácteos y huevos", precioRef: 1900 },
@@ -58,6 +60,8 @@ var CATALOGO_INICIAL = [
   { nombre: "Morrón", unidad: "kg", categoria: "Verdura", precioRef: 3200, pesoPieza: 0.32 },
   { nombre: "Berenjena", unidad: "kg", categoria: "Verdura", precioRef: 2900, pesoPieza: 0.3 },
   { nombre: "Zapallito", unidad: "kg", categoria: "Verdura", precioRef: 2800, pesoPieza: 0.25 },
+  // Fruta: se cuenta por unidad; "gramos" es el peso promedio de una fruta, para el menú (1 por persona = 150 g)
+  { nombre: "Fruta", unidad: "u.", categoria: "Verdura", precioRef: 0, gramos: 150 },
   { nombre: "Cabeza de ajo", unidad: "u.", categoria: "Verdura", precioRef: 900 },
 
   // Limpieza e higiene
@@ -97,34 +101,36 @@ var DESTINOS_INICIALES = [
   { codigo: "L", nombre: "Logística", paraje: false },
 ];
 
-// Menús de la misión de verano (planilla de presupuesto, pestaña MENÚ).
+// Menú de la misión de verano 2027 (menú definitivo de Gonzalo, «Menu mision Anatuya 2027.html», 18/12/2026).
 // gramos = gramos por persona de cada ingrediente. Se editan en la app (Datos > Menús).
+// Equivalencias usadas: 1 huevo = 50 g del maple (1500 g); ¼ lata de jardinera o arvejas = 85 g; ½ lata de atún = 85 g;
+// 2 milanesas = 200 g; 1 fruta = 150 g. El pollo del arroz va con hueso (300 g); el del sándwich, pechuga (200 g).
+// Son cantidades de borrador para revisar con quien cocina.
 var MENUS_INICIALES = [
+  { nombre: "Arroz con milanesa", ingredientes: [
+    { item: "Arroz 1kg", gramos: 100 }, { item: "Milanesas", gramos: 200 } ] },
+  { nombre: "Salpicón de atún", ingredientes: [
+    { item: "Atún desmenuzado 170g", gramos: 85 }, { item: "Papa blanca", gramos: 200 },
+    { item: "Zanahoria", gramos: 80 }, { item: "Maple de huevos", gramos: 50 },
+    { item: "Arvejas en lata 340g", gramos: 85 }, { item: "Mayonesa 475g", gramos: 30 } ] },
   { nombre: "Arroz con jardinera y lentejas", ingredientes: [
-    { item: "Arroz 1kg", gramos: 150 }, { item: "Cebolla", gramos: 30 },
-    { item: "Lentejas en lata 300g", gramos: 75 }, { item: "Jardinera caja 340g", gramos: 75 } ] },
-  { nombre: "Puré con salsa bolognesa y ensalada de zanahoria y lechuga", ingredientes: [
-    { item: "Carne picada común", gramos: 100 }, { item: "Puré de tomate 520g con TAC", gramos: 100 },
-    { item: "Cebolla", gramos: 30 }, { item: "Papa blanca", gramos: 200 },
-    { item: "Zanahoria", gramos: 100 }, { item: "Lechuga", gramos: 20 } ] },
-  { nombre: "Ensalada rusa con atún y huevo", ingredientes: [
-    { item: "Papa blanca", gramos: 150 }, { item: "Jardinera caja 340g", gramos: 50 },
-    { item: "Atún desmenuzado 170g", gramos: 80 }, { item: "Maple de huevos", gramos: 50 },
-    { item: "Mayonesa 475g", gramos: 20 } ] },
-  { nombre: "Arroz con pollo y ensalada de zanahoria, lechuga y tomate", ingredientes: [
-    { item: "Arroz 1kg", gramos: 80 }, { item: "Pollo pechuga", gramos: 100 },
-    { item: "Cebolla", gramos: 30 }, { item: "Lechuga", gramos: 20 },
-    { item: "Tomate", gramos: 50 }, { item: "Zanahoria", gramos: 50 } ] },
-  { nombre: "Fideos con salsa y carne o pollo", ingredientes: [
-    { item: "Fideos 500g", gramos: 150 }, { item: "Cebolla", gramos: 30 },
-    { item: "Tomate", gramos: 50 }, { item: "Puré de tomate 520g con TAC", gramos: 50 },
-    { item: "Morrón", gramos: 20 }, { item: "Carne picada común", gramos: 50 } ] },
-  { nombre: "Revuelto gramajo (papa, zapallito, huevo, cebolla)", ingredientes: [
-    { item: "Papa blanca", gramos: 150 }, { item: "Zapallito", gramos: 80 },
-    { item: "Cebolla", gramos: 30 }, { item: "Maple de huevos", gramos: 50 },
-    { item: "Arvejas en lata 340g", gramos: 50 } ] },
-  { nombre: "Paella misionera (arroz con carne o pollo y verduras)", ingredientes: [
-    { item: "Arroz 1kg", gramos: 80 }, { item: "Cebolla", gramos: 30 },
-    { item: "Carne picada común", gramos: 100 }, { item: "Tomate", gramos: 100 },
-    { item: "Morrón", gramos: 20 }, { item: "Zanahoria", gramos: 20 } ] },
+    { item: "Arroz 1kg", gramos: 80 }, { item: "Lentejas 500g", gramos: 50 },
+    { item: "Jardinera caja 340g", gramos: 85 }, { item: "Cebolla", gramos: 50 } ] },
+  { nombre: "Arroz con pollo y verduras", ingredientes: [
+    { item: "Arroz 1kg", gramos: 100 }, { item: "Pollo pata y muslo", gramos: 300 },
+    { item: "Cebolla", gramos: 60 }, { item: "Morrón", gramos: 40 }, { item: "Zanahoria", gramos: 60 } ] },
+  { nombre: "Revuelto gramajo (papa, zapallito, huevo y cebolla)", ingredientes: [
+    { item: "Papa blanca", gramos: 250 }, { item: "Zapallito", gramos: 150 },
+    { item: "Maple de huevos", gramos: 100 }, { item: "Cebolla", gramos: 80 } ] },
+  { nombre: "Fideos con verduras", ingredientes: [
+    { item: "Fideos 500g", gramos: 120 }, { item: "Zapallito", gramos: 100 },
+    { item: "Zanahoria", gramos: 60 }, { item: "Cebolla", gramos: 60 }, { item: "Morrón", gramos: 30 } ] },
+  { nombre: "Sándwich de pollo y verduras", ingredientes: [
+    { item: "Pan", gramos: 150 }, { item: "Pollo pechuga", gramos: 200 },
+    { item: "Tomate", gramos: 80 }, { item: "Lechuga", gramos: 30 }, { item: "Mayonesa 475g", gramos: 20 } ] },
+  { nombre: "Arroz con jardinera y atún", ingredientes: [
+    { item: "Arroz 1kg", gramos: 100 }, { item: "Jardinera caja 340g", gramos: 85 },
+    { item: "Atún desmenuzado 170g", gramos: 58 }, { item: "Cebolla", gramos: 50 } ] },
+  { nombre: "Fruta de postre (1 por persona)", ingredientes: [
+    { item: "Fruta", gramos: 150 } ] },
 ];
