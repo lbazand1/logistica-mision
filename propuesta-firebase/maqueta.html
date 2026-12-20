@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Logística Misión con base de datos en la nube</title>
+<!-- Maqueta estática: no guarda nada ni se conecta a ningún lado. Todos los datos son inventados. -->
+<style>
+  :root {
+    --verde: #1f6f5c; --verde-osc: #17574a; --verde-claro: #e6f2ee; --verde-suave: #f2f8f6;
+    --texto: #18201e; --gris: #5f6b67; --gris-claro: #8a9592; --borde: #e1e7e5; --fondo: #f5f7f6;
+    --ambar: #b26a00; --ambar-claro: #fff3dc; --rojo: #b3261e; --blanco: #fff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--texto); background: #dfe5e3; }
+  .titulo { text-align: center; padding: 22px 12px 6px; }
+  .titulo h1 { margin: 0; font-size: 22px; }
+  .titulo p { margin: 6px 0 0; color: var(--gris); font-size: 14px; }
+  .galeria { display: flex; flex-wrap: wrap; gap: 26px; justify-content: center; padding: 20px; }
+  .tel { width: 360px; height: 800px; background: var(--fondo); border-radius: 30px; overflow: hidden; position: relative;
+    box-shadow: 0 10px 30px rgba(0,0,0,.18), 0 0 0 8px #1b1f1e; display: flex; flex-direction: column; }
+  .rotulo { text-align: center; font-size: 13px; color: var(--gris); margin-top: 14px; font-weight: 600; }
+
+  /* barra superior */
+  .barra { background: var(--verde); color: #fff; padding: 14px 16px 12px; }
+  .barra .fila1 { display: flex; justify-content: space-between; align-items: center; }
+  .barra h2 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: .01em; }
+  .barra .quien { font-size: 12px; opacity: .85; margin-top: 2px; }
+  .sync { font-size: 11.5px; font-weight: 600; padding: 4px 9px; border-radius: 20px; display: inline-flex; align-items: center; gap: 6px; }
+  .sync.ok { background: rgba(255,255,255,.18); }
+  .sync.pend { background: var(--ambar-claro); color: var(--ambar); }
+  .punto { width: 7px; height: 7px; border-radius: 50%; background: #7ee2b8; }
+  .sync.pend .punto { background: var(--ambar); }
+
+  .cuerpo { flex: 1; overflow: hidden; padding: 12px 14px; }
+  h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--gris); margin: 14px 2px 8px; }
+  .tarjeta { background: var(--blanco); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; border: 1px solid var(--borde); }
+  .cab { display: flex; justify-content: space-between; align-items: baseline; }
+  .cab b { font-size: 15px; }
+  .chip { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 10px; background: var(--verde-claro); color: var(--verde-osc); }
+  .chip.ambar { background: var(--ambar-claro); color: var(--ambar); }
+  .chip.gris { background: #eef1f0; color: var(--gris); }
+  .sub { font-size: 12.5px; color: var(--gris); margin-top: 2px; }
+  .item { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--borde); font-size: 14px; }
+  .item:first-of-type { border-top: 0; }
+  .tilde { width: 22px; height: 22px; border-radius: 7px; border: 2px solid var(--borde); flex: none; display: grid; place-items: center; font-size: 13px; color: #fff; }
+  .tilde.si { background: var(--verde); border-color: var(--verde); }
+  .item .n { flex: 1; }
+  .item .n small { display: block; color: var(--gris); font-size: 12px; }
+  .item .p { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .hecho .n { color: var(--gris); }
+  .btn { display: block; width: 100%; border: 0; border-radius: 12px; padding: 13px; font-size: 15px; font-weight: 700; background: var(--verde); color: #fff; text-align: center; }
+  .btn.sec { background: var(--verde-claro); color: var(--verde-osc); }
+  .barra-prog { height: 6px; background: #eef1f0; border-radius: 4px; margin-top: 10px; overflow: hidden; }
+  .barra-prog i { display: block; height: 100%; background: var(--verde); border-radius: 4px; }
+
+  /* formulario */
+  .campo { margin-bottom: 10px; }
+  .campo label { display: block; font-size: 12px; font-weight: 600; color: var(--gris); margin-bottom: 4px; }
+  .campo .in { border: 1.5px solid var(--borde); border-radius: 10px; padding: 10px 12px; font-size: 15px; background: #fff; }
+  .campo .in.foco { border-color: var(--verde); box-shadow: 0 0 0 3px var(--verde-claro); }
+  .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .total { display: flex; justify-content: space-between; align-items: center; background: var(--verde-suave); border-radius: 12px; padding: 12px 14px; margin: 4px 0 12px; }
+  .total b { font-size: 20px; font-variant-numeric: tabular-nums; }
+
+  /* resumen */
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .kpi { background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: 12px; }
+  .kpi small { color: var(--gris); font-size: 12px; }
+  .kpi b { display: block; font-size: 21px; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .barras .fila { display: grid; grid-template-columns: 92px 1fr 78px; gap: 8px; align-items: center; font-size: 13px; padding: 6px 0; }
+  .barras .b { height: 12px; border-radius: 6px; background: var(--verde); }
+  .barras .b.v2 { background: #6fae9b; }
+  .barras .b.v3 { background: #b9d8ce; }
+  .barras .m { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  /* pestañas */
+  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); background: #fff; border-top: 1px solid var(--borde); padding: 6px 4px 14px; }
+  .tabs div { text-align: center; font-size: 11px; color: var(--gris-claro); font-weight: 600; padding-top: 4px; }
+  .tabs div .ic { display: block; font-size: 19px; margin-bottom: 2px; filter: grayscale(1); opacity: .6; }
+  .tabs div.act { color: var(--verde); }
+  .tabs div.act .ic { filter: none; opacity: 1; }
+
+  /* entrada */
+  .entrada { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 30px 28px; text-align: center; background: linear-gradient(180deg, var(--verde) 0%, var(--verde-osc) 100%); color: #fff; }
+  .logo { width: 84px; height: 84px; border-radius: 24px; background: rgba(255,255,255,.14); margin: 0 auto 18px; display: grid; place-items: center; font-size: 40px; }
+  .entrada h2 { margin: 0 0 6px; font-size: 24px; }
+  .entrada p { margin: 0 0 26px; opacity: .85; font-size: 14px; line-height: 1.45; }
+  .google { background: #fff; color: #1f1f1f; border-radius: 12px; padding: 13px; font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .g { width: 20px; height: 20px; border-radius: 50%; background: conic-gradient(#ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0); }
+  .nota { margin-top: 18px; font-size: 12px; opacity: .75; line-height: 1.45; }
+  .aviso-red { background: var(--ambar-claro); color: var(--ambar); font-size: 12.5px; padding: 9px 12px; border-radius: 10px; margin-bottom: 10px; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="titulo">
+  <h1>Logística Misión · maqueta de la versión con base de datos</h1>
+  <p>Propuesta para Leo, Javier y Gonzalo. Datos inventados: no se conecta a nada.</p>
+</div>
+
+<div class="galeria">
+
+  <!-- 1. Entrada -->
+  <div>
+    <div class="tel" id="entrada">
+      <div class="entrada">
+        <div class="logo">📦</div>
+        <h2>Logística Misión</h2>
+        <p>Pedidos, compras y gastos de Añatuya 2027.<br>Para el equipo de logística.</p>
+        <div class="google"><span class="g"></span> Entrar con Google</div>
+        <div class="nota">Solo pueden entrar las cuentas del equipo.<br>Se entra una vez: después abre directo, aun sin señal.</div>
+      </div>
+    </div>
+    <div class="rotulo">1 · Entrada (una sola vez)</div>
+  </div>
+
+  <!-- 2. Pedidos -->
+  <div>
+    <div class="tel" id="pedidos">
+      <div class="barra">
+        <div class="fila1"><h2>Pedidos</h2><span class="sync ok"><span class="punto"></span>Al día</span></div>
+        <div class="quien">Gonzalo · los 3 ven lo mismo</div>
+      </div>
+      <div class="cuerpo">
+        <div class="btn sec" style="margin-bottom:6px">＋ Pegar pedido de WhatsApp</div>
+        <h3>Para mañana · jueves 7/1</h3>
+        <div class="tarjeta">
+          <div class="cab"><b>Vinal Esquina</b><span class="chip ambar">Falta comprar 4</span></div>
+          <div class="sub">18 personas · recibido 19:42 · cargó Leo</div>
+          <div class="barra-prog"><i style="width:60%"></i></div>
+          <div class="sub" style="margin-top:6px">6 de 10 productos comprados</div>
+        </div>
+        <div class="tarjeta">
+          <div class="cab"><b>El Bracho</b><span class="chip">Completo</span></div>
+          <div class="sub">14 personas · recibido 20:05 · cargó Javier</div>
+          <div class="barra-prog"><i style="width:100%"></i></div>
+          <div class="sub" style="margin-top:6px">9 de 9 · listo para el check list de entrega</div>
+        </div>
+        <h3>Entregados</h3>
+        <div class="tarjeta">
+          <div class="cab"><b>Vinal Esquina</b><span class="chip gris">Miércoles 6/1</span></div>
+          <div class="sub">Entregado · $ 86.420</div>
+        </div>
+        <div class="tarjeta">
+          <div class="cab"><b>El Bracho</b><span class="chip gris">Miércoles 6/1</span></div>
+          <div class="sub">Entregado · $ 71.950</div>
+        </div>
+      </div>
+      <div class="tabs">
+        <div class="act"><span class="ic">📥</span>Pedidos</div><div><span class="ic">🛒</span>Comprar</div><div><span class="ic">📊</span>Resumen</div><div><span class="ic">⚙️</span>Más</div>
+      </div>
+    </div>
+    <div class="rotulo">2 · Pedidos de los parajes</div>
+  </div>
+
+  <!-- 3. Comprar -->
+  <div>
+    <div class="tel" id="comprar">
+      <div class="barra">
+        <div class="fila1"><h2>Comprar</h2><span class="sync pend"><span class="punto"></span>Sin señal · 2 por subir</span></div>
+        <div class="quien">Javier · Proveeduría Rural, Añatuya</div>
+      </div>
+      <div class="cuerpo">
+        <div class="aviso-red">Se guardó en el teléfono. Se sube sola cuando vuelva la señal.</div>
+        <div class="tarjeta">
+          <div class="cab"><b>Vinal Esquina · jueves 7/1</b><span class="chip ambar">Faltan 4</span></div>
+          <div class="item hecho"><span class="tilde si">✓</span><div class="n">Arroz 1kg × 3<small>Leo · Proveeduría Rural</small></div><span class="p">$ 2.925</span></div>
+          <div class="item hecho"><span class="tilde si">✓</span><div class="n">Pollo pata y muslo 4 kg<small>Javier · sin subir todavía</small></div><span class="p">$ 18.396</span></div>
+          <div class="item"><span class="tilde"></span><div class="n">Cebolla 1,5 kg</div><span class="p" style="color:var(--gris-claro)">—</span></div>
+          <div class="item"><span class="tilde"></span><div class="n">Agua bidón 20 L × 4</div><span class="p" style="color:var(--gris-claro)">—</span></div>
+        </div>
+        <h3>Cargar compra</h3>
+        <div class="tarjeta">
+          <div class="campo"><label>Producto</label><div class="in">Cebolla</div></div>
+          <div class="dos">
+            <div class="campo"><label>Cantidad</label><div class="in">1,5 kg</div></div>
+            <div class="campo"><label>Precio por kg</label><div class="in foco">1.200</div></div>
+          </div>
+          <div class="dos">
+            <div class="campo"><label>Tienda</label><div class="in">Verdulería</div></div>
+            <div class="campo"><label>Pagó</label><div class="in">Javier</div></div>
+          </div>
+          <div class="total"><span>Total</span><b>$ 1.800</b></div>
+          <div class="btn">Guardar</div>
+        </div>
+      </div>
+      <div class="tabs">
+        <div><span class="ic">📥</span>Pedidos</div><div class="act"><span class="ic">🛒</span>Comprar</div><div><span class="ic">📊</span>Resumen</div><div><span class="ic">⚙️</span>Más</div>
+      </div>
+    </div>
+    <div class="rotulo">3 · Comprar, también sin señal</div>
+  </div>
+
+  <!-- 4. Resumen -->
+  <div>
+    <div class="tel" id="resumen">
+      <div class="barra">
+        <div class="fila1"><h2>Resumen</h2><span class="sync ok"><span class="punto"></span>Al día</span></div>
+        <div class="quien">Toda la misión · 2/1 al 9/1</div>
+      </div>
+      <div class="cuerpo">
+        <div class="kpis">
+          <div class="kpi"><small>Gastado</small><b>$ 512.300</b></div>
+          <div class="kpi"><small>Hoy</small><b>$ 41.250</b></div>
+          <div class="kpi"><small>Por persona y día</small><b>$ 2.180</b></div>
+          <div class="kpi"><small>Agua</small><b>1.240 L</b></div>
+        </div>
+        <h3>Por paraje</h3>
+        <div class="tarjeta barras">
+          <div class="fila"><span>Vinal Esquina</span><div class="b" style="width:100%"></div><span class="m">$ 268.900</span></div>
+          <div class="fila"><span>El Bracho</span><div class="b v2" style="width:78%"></div><span class="m">$ 209.400</span></div>
+          <div class="fila"><span>Logística</span><div class="b v3" style="width:13%"></div><span class="m">$ 34.000</span></div>
+        </div>
+        <h3>Quién pagó</h3>
+        <div class="tarjeta">
+          <div class="item"><div class="n">Leo</div><span class="p">$ 231.500</span></div>
+          <div class="item"><div class="n">Javier</div><span class="p">$ 168.800</span></div>
+          <div class="item"><div class="n">Gonzalo</div><span class="p">$ 112.000</span></div>
+        </div>
+        <div class="btn sec">Descargar Excel</div>
+      </div>
+      <div class="tabs">
+        <div><span class="ic">📥</span>Pedidos</div><div><span class="ic">🛒</span>Comprar</div><div class="act"><span class="ic">📊</span>Resumen</div><div><span class="ic">⚙️</span>Más</div>
+      </div>
+    </div>
+    <div class="rotulo">4 · Resumen de gastos</div>
+  </div>
+
+</div>
+</body>
+</html>
