@@ -99,6 +99,12 @@
     var n = Number(t);
     return isFinite(n) ? n : 0;
   }
+  // Para plata: "1.500" o "12.345.000" (puntos de miles sin coma) son pesos enteros, no 1,5.
+  function numPlata(v) {
+    var t = String(v == null ? "" : v).trim().replace(/\s|\$/g, "");
+    if (t.indexOf(",") < 0 && /^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+    return num(t);
+  }
   function redondear(n, d) { var f = Math.pow(10, d || 2); return Math.round(n * f) / f; }
   function plata(n) { return "$ " + (n || 0).toLocaleString("es-AR", { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
   function cant(n) { return (n || 0).toLocaleString("es-AR", { maximumFractionDigits: 3 }); }
@@ -541,8 +547,8 @@
 
   function recalcular(campo) {
     var f = est.form, q = num(f.cantidad);
-    if (campo === "costo" && q > 0 && f.costo !== "") f.pUnit = String(redondear(num(f.costo) / q, 2));
-    else if ((campo === "pUnit" || campo === "cantidad") && f.pUnit !== "") f.costo = String(redondear(num(f.pUnit) * q, 2));
+    if (campo === "costo" && q > 0 && f.costo !== "") f.pUnit = String(redondear(numPlata(f.costo) / q, 2));
+    else if ((campo === "pUnit" || campo === "cantidad") && f.pUnit !== "") f.costo = String(redondear(numPlata(f.pUnit) * q, 2));
   }
 
   function guardarCompra() {
@@ -552,7 +558,7 @@
     if (!(q > 0)) return avisar("Falta la cantidad");
     var c = {
       id: f.id, fecha: f.fecha, destino: f.destino, item: f.item.trim(), unidad: f.unidad,
-      cantidad: q, pUnit: redondear(num(f.pUnit), 2), costo: redondear(f.costo !== "" ? num(f.costo) : num(f.pUnit) * q, 2),
+      cantidad: q, pUnit: redondear(numPlata(f.pUnit), 2), costo: redondear(f.costo !== "" ? numPlata(f.costo) : numPlata(f.pUnit) * q, 2),
       obs: String(f.obs || "").trim(), tienda: String(f.tienda || "").trim(), origen: String(f.origen || "").trim(), link: f.link || "",
       ticket: String(f.ticket || "").trim(), pagadoPor: String(f.pagadoPor || "").trim(), pedidoId: f.pedidoId, pedidoItemId: f.pedidoItemId,
       creado: f.creado || Date.now(), dispositivo: f.dispositivo || db.dispositivo,
@@ -715,7 +721,7 @@
     h += '<button class="btn sec" data-acc="agregar-destino">Agregar destino</button><p class="ayuda">La letra es la que va en la columna Destino de la planilla.</p></details>';
 
     h += '<details class="tarjeta"><summary>Borrar todo</summary><p class="ayuda">Borra pedidos, compras y ajustes de este celular. Haz un respaldo antes.</p><button class="btn peligro" data-acc="borrar-todo">Borrar todos los datos</button></details>';
-    h += '<p class="ayuda">Versión 6 · Los datos quedan solo en este celular hasta que los exportes.</p>';
+    h += '<p class="ayuda">Versión 8 · Los datos quedan solo en este celular hasta que los exportes.</p>';
     return h;
   }
 

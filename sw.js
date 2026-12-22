@@ -1,6 +1,6 @@
 // Guarda los archivos de la app en el celular para que abra sin señal.
 // Cuando cambies algún archivo, sube el número de VERSION para que los celulares bajen lo nuevo.
-var VERSION = "v7";
+var VERSION = "v8";
 var ARCHIVOS = ["./", "index.html", "styles.css", "app.js", "parser.js", "catalogo.js", "manifest.webmanifest", "icon.svg"];
 
 self.addEventListener("install", function (e) {
