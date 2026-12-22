@@ -46,6 +46,21 @@
       if (!d.menus) d.menus = copiaMenus();
       d.migracion = 2;
     }
+    if (d.migracion < 3) {
+      // Menú definitivo de la misión: suma los productos nuevos y los platos que falten.
+      // No borra nada: los platos viejos se sacan desde Datos > Menús, o con «Volver a los menús de la planilla».
+      var k = function (n) { return Parser.normalizar(n); };
+      ["Milanesas", "Lentejas 500g", "Fruta"].forEach(function (n) {
+        var ci = CATALOGO_INICIAL.find(function (x) { return x.nombre === n; });
+        if (ci && !d.catalogo.some(function (x) { return k(x.nombre) === k(n); })) d.catalogo.push(Object.assign({ id: uid() }, ci));
+      });
+      d.menus = d.menus || [];
+      MENUS_INICIALES.forEach(function (m) {
+        if (d.menus.some(function (x) { return k(x.nombre) === k(m.nombre); })) return;
+        d.menus.push({ id: uid(), nombre: m.nombre, ingredientes: m.ingredientes.map(function (i) { return Object.assign({}, i); }) });
+      });
+      d.migracion = 3;
+    }
     return d;
   }
 
