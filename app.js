@@ -78,6 +78,44 @@
       });
       d.migracion = 4;
     }
+    if (d.migracion < 5) {
+      // Productos con tipo o marca: en Pedir va el general y en Comprar se elige la variante.
+      var nk = function (n) { return Parser.normalizar(n); };
+      CATALOGO_INICIAL.filter(function (x) { return x.etiquetaVariante; }).forEach(function (gi) {
+        var gd = d.catalogo.find(function (x) { return nk(x.nombre) === nk(gi.nombre); });
+        if (!gd) { gd = Object.assign({ id: uid() }, gi); d.catalogo.push(gd); }
+        else if (!gd.etiquetaVariante) gd.etiquetaVariante = gi.etiquetaVariante;
+        CATALOGO_INICIAL.filter(function (x) { return x.grupo === gi.nombre; }).forEach(function (ci) {
+          var c = d.catalogo.find(function (x) { return nk(x.nombre) === nk(ci.nombre); });
+          if (!c) return;
+          if (!c.grupo) { c.grupo = ci.grupo; c.marca = ci.marca; }
+          var b = d.borrador;
+          if (b && b.cant && b.cant[c.id] > 0) { b.cant[gd.id] = redondear((b.cant[gd.id] || 0) + b.cant[c.id], 3); delete b.cant[c.id]; if (b.piezas) delete b.piezas[c.id]; }
+        });
+      });
+      // Nombres de la app que pasan a los del Catálogo de la planilla
+      var nuevo = {};
+      Object.keys(RENOMBRES).forEach(function (v) { nuevo[nk(v)] = RENOMBRES[v]; });
+      var ren = function (n) { return nuevo[nk(n)] || n; };
+      var porNombre = {};
+      d.catalogo = d.catalogo.filter(function (c) {
+        var n = ren(c.nombre);
+        var ci = CATALOGO_INICIAL.find(function (x) { return x.nombre === n; });
+        if (n !== c.nombre) { c.nombre = n; if (ci && ci.alias) c.alias = ci.alias.slice(); }
+        var ya = porNombre[nk(c.nombre)];
+        if (ya) { // el mismo producto estaba dos veces: queda uno y el borrador apunta a ese
+          var b = d.borrador;
+          if (b && b.cant && b.cant[c.id] > 0) { b.cant[ya.id] = redondear((b.cant[ya.id] || 0) + b.cant[c.id], 3); delete b.cant[c.id]; }
+          return false;
+        }
+        porNombre[nk(c.nombre)] = c;
+        return true;
+      });
+      (d.compras || []).forEach(function (c) { c.item = ren(c.item); });
+      (d.pedidos || []).forEach(function (p) { (p.items || []).forEach(function (it) { it.nombre = ren(it.nombre); if (it.itemId && !d.catalogo.some(function (x) { return x.id === it.itemId; })) { var x = porNombre[nk(it.nombre)]; if (x) it.itemId = x.id; } }); });
+      (d.menus || []).forEach(function (m) { (m.ingredientes || []).forEach(function (i) { i.item = ren(i.item); }); });
+      d.migracion = 5;
+    }
     return d;
   }
 
@@ -137,7 +175,8 @@
   function itemPorId(id) { return db.catalogo.find(function (c) { return c.id === id; }); }
   function itemPorNombre(n) {
     var k = Parser.normalizar(n);
-    return db.catalogo.find(function (c) { return Parser.normalizar(c.nombre) === k; });
+    return db.catalogo.find(function (c) { return Parser.normalizar(c.nombre) === k; }) ||
+      db.catalogo.find(function (c) { return (c.alias || []).some(function (a) { return Parser.normalizar(a) === k; }); });
   }
   function decimalComa(n) { return String(redondear(n, 3)).replace(".", ","); }
 
@@ -230,6 +269,9 @@
     var l = [];
     (menu.ingredientes || []).forEach(function (ing) {
       var c = itemPorNombre(ing.item);
+      // un tipo o marca (Atún desmenuzado) se pide como su producto general (Atún)
+      var gen = c && c.grupo && itemPorNombre(c.grupo);
+      if (gen) c = Object.assign({}, gen, { gramos: gen.gramos || c.gramos, id: gen.id });
       var g = num(ing.gramos) * personas;
       if (!c || !(g > 0)) { l.push({ nombre: ing.item, falta: !c ? "no está en el catálogo" : "sin gramos" }); return; }
       if (c.unidad === "kg" || c.unidad === "L") l.push({ c: c, cantidad: arriba10(g / 1000) });
@@ -475,6 +517,9 @@
   }
   // Marca de una compra: la elegida en el formulario o la del producto con marca (compras viejas como "Repelente OFF")
   function marcaDe(c) { if (c.marca) return c.marca; var it = itemPorNombre(c.item); return it && it.grupo ? (it.marca || "") : ""; }
+  function etiquetaVariante(nombreGrupo) { var g = itemPorNombre(nombreGrupo); return (g && g.etiquetaVariante) || "Marca"; }
+  // "Marca: OFF" o "Tipo: especial", para la observación de la planilla
+  function textoVariante(c) { var m = marcaDe(c); return m ? etiquetaVariante(grupoDe(c.item)) + ": " + m : ""; }
   // Nombre del producto con marca, para buscar su último precio
   function nombreConMarca(c) {
     if (!c.marca) return c.item;
@@ -505,7 +550,7 @@
     var marcaElegida = marcas.find(function (m) { return m.marca === f.marca; });
     var ref = marcaElegida ? ultimoPrecio(marcaElegida.nombre) : f.item ? ultimoPrecio(f.item) : 0;
     var htmlMarca = !marcas.length ? "" :
-      '<label>Marca</label><select data-f="marca"><option value="">Elegir…</option>' +
+      '<label>' + esc(etiquetaVariante(f.item)) + '</label><select data-f="marca"><option value="">Elegir…</option>' +
       marcas.map(function (m) { return '<option value="' + esc(m.marca) + '"' + (f.marca === m.marca ? " selected" : "") + ">" + esc(m.marca) + "</option>"; }).join("") + "</select>" +
       '<p class="ayuda gris">Último precio: ' + marcas.map(function (m) { var pr = ultimoPrecio(m.nombre); return esc(m.marca) + " " + (pr ? plata(pr) : "sin dato"); }).join(" · ") + "</p>";
     var tiendaConocida = db.tiendas.some(function (t) { return t.nombre === f.tienda; });
@@ -780,7 +825,7 @@
     h += '<button class="btn sec" data-acc="agregar-destino">Agregar destino</button><p class="ayuda">La letra es la que va en la columna Destino de la planilla.</p></details>';
 
     h += '<details class="tarjeta"><summary>Borrar todo</summary><p class="ayuda">Borra pedidos, compras y ajustes de este celular. Haz un respaldo antes.</p><button class="btn peligro" data-acc="borrar-todo">Borrar todos los datos</button></details>';
-    h += '<p class="ayuda">Versión 9 · Los datos quedan solo en este celular hasta que los exportes.</p>';
+    h += '<p class="ayuda">Versión 10 · Los datos quedan solo en este celular hasta que los exportes.</p>';
     return h;
   }
 
@@ -788,9 +833,9 @@
     var orden = db.compras.slice().sort(function (a, b) { return a.fecha.localeCompare(b.fecha) || a.creado - b.creado; });
     return orden.map(function (c, i) {
       var p = c.pedidoId && db.pedidos.find(function (x) { return x.id === c.pedidoId; });
-      var marca = marcaDe(c);
+      var tv = textoVariante(c);
       return [i + 1, fechaAR(c.fecha), c.destino, grupoDe(c.item), c.unidad, decimalComa(c.pUnit), decimalComa(c.cantidad), decimalComa(c.costo),
-        (marca ? "Marca: " + marca + (c.obs ? " · " : "") : "") + (c.obs || ""), c.tienda, c.origen, c.link, c.pagadoPor, c.ticket, p ? fechaAR(p.fecha) : ""];
+        tv + (tv && c.obs ? " · " : "") + (c.obs || ""), c.tienda, c.origen, c.link, c.pagadoPor, c.ticket, p ? fechaAR(p.fecha) : ""];
     });
   }
   var CABECERA_COMPRAS = ["ID", "Fecha", "Destino", "Ítem", "Unidad", "P_unit", "Cantidad", "Costo", "Observación", "Tienda", "Origen", "Link", "Pagó", "Ticket", "Para el día"];
@@ -835,7 +880,7 @@
     return db.sincro;
   }
   function paraSheet(c) {
-    var marca = marcaDe(c), obs = (marca ? "Marca: " + marca : "") + (marca && c.obs ? " · " : "") + (c.obs || "");
+    var tv = textoVariante(c), obs = tv + (tv && c.obs ? " · " : "") + (c.obs || "");
     return { id: c.id, fecha: c.fecha, destino: destino(c.destino).nombre, item: grupoDe(c.item), unidad: c.unidad, pUnit: c.pUnit, cantidad: c.cantidad,
       tienda: c.tienda || "", localidad: c.origen || "", ticket: c.ticket || "", pagadoPor: c.pagadoPor || "", obs: obs };
   }

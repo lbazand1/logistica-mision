@@ -120,8 +120,13 @@
     if (!buscadas.length) return null;
     var mejor = null, mejorPuntaje = 0;
     catalogo.forEach(function (item) {
-      if (normalizar(item.nombre) === normalizar(nombre)) { mejor = item; mejorPuntaje = 99; return; }
-      var delItem = palabras(item.nombre);
+      // también por los nombres viejos (alias), así un pedido escrito con el nombre anterior se reconoce
+      [item.nombre].concat(item.alias || []).forEach(function (nom) { probar(item, nom); });
+    });
+    function probar(item, nom) {
+      if (mejorPuntaje >= 99) return;
+      if (normalizar(nom) === normalizar(nombre)) { mejor = item; mejorPuntaje = 99; return; }
+      var delItem = palabras(nom);
       var coinciden = buscadas.filter(function (p) {
         return delItem.some(function (q) { return q === p || (p.length >= 4 && q.indexOf(p) === 0) || (q.length >= 4 && p.indexOf(q) === 0); });
       }).length;
@@ -129,7 +134,7 @@
       // premia que coincidan las palabras escritas y penaliza ítems con muchas palabras de más
       var puntaje = coinciden / buscadas.length + coinciden / (delItem.length + 1) * 0.5;
       if (puntaje > mejorPuntaje) { mejorPuntaje = puntaje; mejor = item; }
-    });
+    }
     return mejorPuntaje >= 0.6 ? mejor : null;
   }
 

@@ -15,16 +15,18 @@ var CATALOGO_INICIAL = [
   { nombre: "Fideos 500g", unidad: "u.", categoria: "Almacén", precioRef: 1690, gramos: 500 },
   { nombre: "Arroz 1kg", unidad: "u.", categoria: "Almacén", precioRef: 975, gramos: 1000 },
   { nombre: "Polenta", unidad: "u.", categoria: "Almacén", precioRef: 1490 },
-  { nombre: "Puré de tomate 520g sin TAC", unidad: "u.", categoria: "Almacén", precioRef: 999, gramos: 520 },
-  { nombre: "Puré de tomate 520g con TAC", unidad: "u.", categoria: "Almacén", precioRef: 729, gramos: 520 },
+  { nombre: "Puré de tomate 520g - Sin TAC", alias: ["Puré de tomate 520g sin TAC"], unidad: "u.", categoria: "Almacén", precioRef: 999, gramos: 520 },
+  { nombre: "Puré de tomate - Mora 520g (con TAC)", alias: ["Puré de tomate 520g con TAC"], unidad: "u.", categoria: "Almacén", precioRef: 729, gramos: 520 },
   { nombre: "Arvejas en lata 340g", unidad: "u.", categoria: "Almacén", precioRef: 729, gramos: 340 },
   { nombre: "Choclo en lata 340g", unidad: "u.", categoria: "Almacén", precioRef: 1750 },
   { nombre: "Jardinera caja 340g", unidad: "u.", categoria: "Almacén", precioRef: 1150, gramos: 340 },
   { nombre: "Lentejas en lata 300g", unidad: "u.", categoria: "Almacén", precioRef: 621, gramos: 300 },
   { nombre: "Lentejas 500g", unidad: "u.", categoria: "Almacén", precioRef: 0, gramos: 500 },
   { nombre: "Mayonesa 475g", unidad: "u.", categoria: "Almacén", precioRef: 1005.55, gramos: 475 },
-  { nombre: "Atún desmenuzado 170g", unidad: "u.", categoria: "Almacén", precioRef: 1899, gramos: 170 },
-  { nombre: "Atún en lomitos 170g", unidad: "u.", categoria: "Almacén", precioRef: 3999.9, gramos: 170 },
+  // Atún: el paraje pide "Atún" y quien compra elige el tipo.
+  { nombre: "Atún", unidad: "u.", categoria: "Almacén", gramos: 170, etiquetaVariante: "Tipo" },
+  { nombre: "Atún desmenuzado 170g", unidad: "u.", categoria: "Almacén", precioRef: 1899, gramos: 170, grupo: "Atún", marca: "desmenuzado" },
+  { nombre: "Atún en lomitos 170g", unidad: "u.", categoria: "Almacén", precioRef: 3999.9, gramos: 170, grupo: "Atún", marca: "en lomitos" },
   { nombre: "Aceite 900ml", unidad: "u.", categoria: "Almacén", precioRef: 4500 },
   { nombre: "Galletas de agua 315g", unidad: "u.", categoria: "Almacén", precioRef: 1931 },
   { nombre: "Galletitas dulces 500g", unidad: "u.", categoria: "Almacén", precioRef: 2850 },
@@ -34,11 +36,13 @@ var CATALOGO_INICIAL = [
   { nombre: "Provenzal", unidad: "u.", categoria: "Almacén", precioRef: 0 },
 
   // Carnes
-  { nombre: "Carne picada común", unidad: "kg", categoria: "Carnes", precioRef: 11500 },
-  { nombre: "Carne picada especial", unidad: "kg", categoria: "Carnes", precioRef: 19900 },
+  // Carne picada: el paraje pide "Carne picada" y quien compra elige el tipo.
+  { nombre: "Carne picada", unidad: "kg", categoria: "Carnes", etiquetaVariante: "Tipo" },
+  { nombre: "Carne picada común", unidad: "kg", categoria: "Carnes", precioRef: 11500, grupo: "Carne picada", marca: "común" },
+  { nombre: "Carne picada especial", unidad: "kg", categoria: "Carnes", precioRef: 19900, grupo: "Carne picada", marca: "especial" },
   { nombre: "Carne especial en fetas", unidad: "kg", categoria: "Carnes", precioRef: 18400 },
-  { nombre: "Pollo pata y muslo", unidad: "kg", categoria: "Carnes", precioRef: 4599 },
-  { nombre: "Pollo pechuga", unidad: "kg", categoria: "Carnes", precioRef: 8700 },
+  { nombre: "Pollo, pata y muslo", alias: ["Pollo pata y muslo"], unidad: "kg", categoria: "Carnes", precioRef: 4599 },
+  { nombre: "Pollo, pechuga", alias: ["Pollo pechuga"], unidad: "kg", categoria: "Carnes", precioRef: 8700 },
   { nombre: "Milanesas", unidad: "kg", categoria: "Carnes", precioRef: 0 },
 
   // Lácteos y huevos
@@ -67,16 +71,16 @@ var CATALOGO_INICIAL = [
   { nombre: "Cabeza de ajo", unidad: "u.", categoria: "Verdura", precioRef: 900 },
 
   // Limpieza e higiene
-  { nombre: "Jabón de manos en barra", unidad: "u.", categoria: "Limpieza e higiene", precioRef: 750 },
+  { nombre: "Jabón de mano barra", alias: ["Jabón de manos en barra"], unidad: "u.", categoria: "Limpieza e higiene", precioRef: 750 },
   { nombre: "Jabón de manos líquido", unidad: "u.", categoria: "Limpieza e higiene", precioRef: 2300 },
   { nombre: "Desodorante de piso", unidad: "u.", categoria: "Limpieza e higiene", precioRef: 869 },
-  { nombre: "Rollo de cocina x3", unidad: "u.", categoria: "Limpieza e higiene", precioRef: 1750 },
-  { nombre: "Papel higiénico x4", unidad: "u.", categoria: "Limpieza e higiene", precioRef: 2590 },
-  { nombre: "Bolsas 45x60", unidad: "u.", categoria: "Limpieza e higiene", precioRef: 1200 },
+  { nombre: "Rollo de cocina 3u.", alias: ["Rollo de cocina x3"], unidad: "u.", categoria: "Limpieza e higiene", precioRef: 1750 },
+  { nombre: "Papel higiénico (4u.)", alias: ["Papel higiénico x4"], unidad: "u.", categoria: "Limpieza e higiene", precioRef: 2590 },
+  { nombre: "Bolsas de residuo 45x60", alias: ["Bolsas 45x60"], unidad: "u.", categoria: "Limpieza e higiene", precioRef: 1200 },
   { nombre: "Encendedor", unidad: "u.", categoria: "Limpieza e higiene", precioRef: 500 },
 
   // Mosquitos
-  { nombre: "Repelente de mosquitos", unidad: "u.", categoria: "Mosquitos" },
+  { nombre: "Repelente de mosquitos", unidad: "u.", categoria: "Mosquitos", etiquetaVariante: "Marca" },
   // Marcas: no se ven en Pedir; quien compra elige una en Comprar y el consumo se cuenta junto.
   { nombre: "Repelente FOL", unidad: "u.", categoria: "Mosquitos", precioRef: 4999.9, grupo: "Repelente de mosquitos", marca: "FOL" },
   { nombre: "Repelente OFF", unidad: "u.", categoria: "Mosquitos", precioRef: 11000, grupo: "Repelente de mosquitos", marca: "OFF" },
@@ -85,7 +89,7 @@ var CATALOGO_INICIAL = [
   { nombre: "Mata mosquitos", unidad: "u.", categoria: "Mosquitos", precioRef: 5100 },
 
   // Logística (gastos del equipo, no de un paraje)
-  { nombre: "Combustible Infinia", unidad: "L", categoria: "Logística", precioRef: 2294 },
+  { nombre: "Combustible (nafta)", alias: ["Combustible Infinia"], unidad: "L", categoria: "Logística", precioRef: 2294 },
 ];
 
 var TIENDAS_INICIALES = [
@@ -110,18 +114,31 @@ var DESTINOS_INICIALES = [
 // Equivalencias usadas: 1 huevo = 50 g del maple (1500 g); ¼ lata de jardinera o arvejas = 85 g; ½ lata de atún = 85 g;
 // 2 milanesas = 200 g; 1 fruta = 150 g. El pollo del arroz va con hueso (300 g); el del sándwich, pechuga (200 g).
 // Son cantidades de borrador para revisar con quien cocina.
+// Nombres viejos de la app -> nombres del Catálogo de la planilla (para pasar los datos guardados)
+var RENOMBRES = {
+  "Puré de tomate 520g sin TAC": "Puré de tomate 520g - Sin TAC",
+  "Puré de tomate 520g con TAC": "Puré de tomate - Mora 520g (con TAC)",
+  "Pollo pata y muslo": "Pollo, pata y muslo",
+  "Pollo pechuga": "Pollo, pechuga",
+  "Jabón de manos en barra": "Jabón de mano barra",
+  "Rollo de cocina x3": "Rollo de cocina 3u.",
+  "Papel higiénico x4": "Papel higiénico (4u.)",
+  "Bolsas 45x60": "Bolsas de residuo 45x60",
+  "Combustible Infinia": "Combustible (nafta)"
+};
+
 var MENUS_INICIALES = [
   { nombre: "Arroz con milanesa", ingredientes: [
     { item: "Arroz 1kg", gramos: 100 }, { item: "Milanesas", gramos: 200 } ] },
   { nombre: "Salpicón de atún", ingredientes: [
-    { item: "Atún desmenuzado 170g", gramos: 85 }, { item: "Papa blanca", gramos: 200 },
+    { item: "Atún", gramos: 85 }, { item: "Papa blanca", gramos: 200 },
     { item: "Zanahoria", gramos: 80 }, { item: "Maple de huevos", gramos: 50 },
     { item: "Arvejas en lata 340g", gramos: 85 }, { item: "Mayonesa 475g", gramos: 30 } ] },
   { nombre: "Arroz con jardinera y lentejas", ingredientes: [
     { item: "Arroz 1kg", gramos: 80 }, { item: "Lentejas 500g", gramos: 50 },
     { item: "Jardinera caja 340g", gramos: 85 }, { item: "Cebolla", gramos: 50 } ] },
   { nombre: "Arroz con pollo y verduras", ingredientes: [
-    { item: "Arroz 1kg", gramos: 100 }, { item: "Pollo pata y muslo", gramos: 300 },
+    { item: "Arroz 1kg", gramos: 100 }, { item: "Pollo, pata y muslo", gramos: 300 },
     { item: "Cebolla", gramos: 60 }, { item: "Morrón", gramos: 40 }, { item: "Zanahoria", gramos: 60 } ] },
   { nombre: "Revuelto gramajo (papa, zapallito, huevo y cebolla)", ingredientes: [
     { item: "Papa blanca", gramos: 250 }, { item: "Zapallito", gramos: 150 },
@@ -130,11 +147,11 @@ var MENUS_INICIALES = [
     { item: "Fideos 500g", gramos: 120 }, { item: "Zapallito", gramos: 100 },
     { item: "Zanahoria", gramos: 60 }, { item: "Cebolla", gramos: 60 }, { item: "Morrón", gramos: 30 } ] },
   { nombre: "Sándwich de pollo y verduras", ingredientes: [
-    { item: "Pan", gramos: 150 }, { item: "Pollo pechuga", gramos: 200 },
+    { item: "Pan", gramos: 150 }, { item: "Pollo, pechuga", gramos: 200 },
     { item: "Tomate", gramos: 80 }, { item: "Lechuga", gramos: 30 }, { item: "Mayonesa 475g", gramos: 20 } ] },
   { nombre: "Arroz con jardinera y atún", ingredientes: [
     { item: "Arroz 1kg", gramos: 100 }, { item: "Jardinera caja 340g", gramos: 85 },
-    { item: "Atún desmenuzado 170g", gramos: 58 }, { item: "Cebolla", gramos: 50 } ] },
+    { item: "Atún", gramos: 58 }, { item: "Cebolla", gramos: 50 } ] },
   { nombre: "Fruta de postre (1 por persona)", ingredientes: [
     { item: "Fruta", gramos: 150 } ] },
 ];
