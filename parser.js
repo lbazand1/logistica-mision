@@ -191,11 +191,11 @@
       var enCat = buscarEnCatalogo(it.nombre, catalogo);
       if (enCat) {
         // "4 papas" o "3 papas pequeñas": algo que se compra por kilo pedido en piezas.
-        // Se pasa a kilos con el peso promedio, ajustado por el tamaño.
+        // Se pasa a kilos con el peso promedio, ajustado por el tamaño, sin redondear.
         if (enCat.unidad === "kg" && (!it.unidad || it.unidad === "u.")) {
           if (enCat.pesoPieza > 0) {
             it.piezas = it.cantidad;
-            it.cantidad = Math.ceil(it.cantidad * enCat.pesoPieza * factor(it.tamano) * 10 - 1e-9) / 10;
+            it.cantidad = Math.round(it.cantidad * enCat.pesoPieza * factor(it.tamano) * 1000) / 1000; // exacto, sin redondear
             it.unidad = "kg";
             it.convertido = true;
           } else {

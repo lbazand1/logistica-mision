@@ -263,7 +263,8 @@
     return lineas.join("\n");
   }
 
-  function arriba10(x) { return Math.ceil(x * 10 - 1e-9) / 10; }
+  // Kilos exactos, sin redondear: solo se limpian los decimales de más (a 1 g). El redondeo lo hace quien compra.
+  function exacto(x) { return Math.round(x * 1000) / 1000; }
   // Tamaño de las piezas: el peso promedio se multiplica por un factor que se puede cambiar en Datos.
   var TAMANOS = ["chica", "mediana", "grande"];
   function factorTam(t) {
@@ -273,7 +274,7 @@
   }
   function textoPzTam(n, t) { return cant(n) + (n === 1 ? " pieza" : " piezas") + (t ? " " + t + (n === 1 ? "" : "s") : ""); }
   function notaPiezas(it) { return it.piezas ? " (" + textoPzTam(it.piezas, it.tamano) + ")" : ""; }
-  function kgDePiezas(c, n, t) { return arriba10(n * c.pesoPieza * factorTam(t)); }
+  function kgDePiezas(c, n, t) { return exacto(n * c.pesoPieza * factorTam(t)); }
   function textoPiezas(n) { return "≈ " + cant(n) + (n === 1 ? " pieza" : " piezas"); }
 
   // Cantidades sugeridas de un menú para n personas, en la unidad de venta.
@@ -286,7 +287,7 @@
       if (gen) c = Object.assign({}, gen, { gramos: gen.gramos || c.gramos, id: gen.id });
       var g = num(ing.gramos) * personas;
       if (!c || !(g > 0)) { l.push({ nombre: ing.item, falta: !c ? "no está en el catálogo" : "sin gramos" }); return; }
-      if (c.unidad === "kg" || c.unidad === "L") l.push({ c: c, cantidad: arriba10(g / 1000) });
+      if (c.unidad === "kg" || c.unidad === "L") l.push({ c: c, cantidad: exacto(g / 1000) });
       else if (c.gramos > 0) l.push({ c: c, cantidad: Math.ceil(g / c.gramos - 1e-9) });
       else l.push({ nombre: c.nombre, falta: "falta el contenido en gramos (Datos > Catálogo)" });
     });
@@ -837,7 +838,7 @@
     h += '<button class="btn sec" data-acc="agregar-destino">Agregar destino</button><p class="ayuda">La letra es la que va en la columna Destino de la planilla.</p></details>';
 
     h += '<details class="tarjeta"><summary>Borrar todo</summary><p class="ayuda">Borra pedidos, compras y ajustes de este celular. Haz un respaldo antes.</p><button class="btn peligro" data-acc="borrar-todo">Borrar todos los datos</button></details>';
-    h += '<p class="ayuda">Versión 11 · Los datos quedan solo en este celular hasta que los exportes.</p>';
+    h += '<p class="ayuda">Versión 12 · Los datos quedan solo en este celular hasta que los exportes.</p>';
     return h;
   }
 
@@ -1087,7 +1088,7 @@
       var it = p.items.find(function (x) { return x.id === el.dataset.it; });
       var ya = compradoDe(p.id, it.id).cantidad;
       var falta = Math.max(0, redondear(it.cantidad - ya, 3));
-      est.form = nuevaCompra({ destino: p.paraje, item: it.nombre, unidad: it.unidad, cantidad: falta ? String(falta) : "", pedidoId: p.id, pedidoItemId: it.id });
+      est.form = nuevaCompra({ destino: p.paraje, item: it.nombre, unidad: it.unidad, cantidad: falta ? decimalComa(falta) : "", pedidoId: p.id, pedidoItemId: it.id });
       render(); window.scrollTo(0, 0);
     },
     "guardar-compra": function () { if (guardarCompra()) { est.form = null; render(); } },
