@@ -21,6 +21,25 @@
     tira: ["u.", 1], tiras: ["u.", 1], docena: ["u.", 12], docenas: ["u.", 12],
   };
 
+  // Tamaño de una pieza: "3 papas pequeñas", "2 cebollas grandes". Factor sobre el peso promedio (se cambia en la app).
+  var FACTORES_TAMANO = { chica: 0.6, mediana: 1, grande: 1.5 };
+  function tamanoDe(palabra) {
+    var p = normalizar(palabra);
+    if (/^(pequen[oa]s?|chic[oa]s?|chiquit[oa]s?)$/.test(p)) return "chica";
+    if (/^median[oa]s?$/.test(p)) return "mediana";
+    if (/^(grandes?|grandot[oa]s?)$/.test(p)) return "grande";
+    return "";
+  }
+  // Saca la palabra de tamaño del nombre: "papas pequeñas" -> { nombre: "papas", tamano: "chica" }
+  function sacarTamano(nombre) {
+    var tam = "", resto = String(nombre).split(/\s+/).filter(function (w) {
+      var t = tamanoDe(w);
+      if (t && !tam) { tam = t; return false; }
+      return true;
+    });
+    return { nombre: resto.join(" ").trim() || nombre, tamano: tam };
+  }
+
   var VACIAS = ["de", "del", "la", "el", "los", "las", "y", "con", "para", "por", "en", "a"];
 
   function sinTildes(t) {
@@ -126,7 +145,9 @@
     return "";
   }
 
-  function leerPedido(texto, catalogo, destinos) {
+  function leerPedido(texto, catalogo, destinos, opciones) {
+    var factores = (opciones && opciones.tamanos) || {};
+    function factor(t) { return t ? (factores[t] > 0 ? factores[t] : FACTORES_TAMANO[t]) : 1; }
     catalogo = catalogo || [];
     destinos = destinos || [];
     var res = { paraje: "", fecha: "", responsable: "", personas: null, nota: "", items: [] };
@@ -151,13 +172,25 @@
 
       var it = leerLinea(linea);
       if (!it) return;
+      if (it.exacto) {
+        // mensaje de la app: "1,3 | kg | Cebolla (4 piezas grandes)" conserva las piezas y el tamaño
+        var mp = it.nombre.match(/^(.*?)\s*\(\s*(\d+(?:[.,]\d+)?)\s+piezas?(?:\s+(\S+))?\s*\)\s*$/i);
+        if (mp && (!mp[3] || tamanoDe(mp[3]))) {
+          it.nombre = mp[1]; it.piezas = aNumero(mp[2]);
+          if (mp[3]) it.tamano = tamanoDe(mp[3]);
+        }
+      } else {
+        var st = sacarTamano(it.nombre);
+        if (st.tamano) { it.nombre = st.nombre; it.tamano = st.tamano; }
+      }
       var enCat = buscarEnCatalogo(it.nombre, catalogo);
       if (enCat) {
-        // "4 papas": algo que se compra por kilo pedido en piezas. Se pasa a kilos con el peso promedio.
+        // "4 papas" o "3 papas pequeñas": algo que se compra por kilo pedido en piezas.
+        // Se pasa a kilos con el peso promedio, ajustado por el tamaño.
         if (enCat.unidad === "kg" && (!it.unidad || it.unidad === "u.")) {
           if (enCat.pesoPieza > 0) {
             it.piezas = it.cantidad;
-            it.cantidad = Math.ceil(it.cantidad * enCat.pesoPieza * 10 - 1e-9) / 10;
+            it.cantidad = Math.ceil(it.cantidad * enCat.pesoPieza * factor(it.tamano) * 10 - 1e-9) / 10;
             it.unidad = "kg";
             it.convertido = true;
           } else {
@@ -190,7 +223,7 @@
     return "";
   }
 
-  var api = { leerPedido: leerPedido, leerLinea: leerLinea, buscarEnCatalogo: buscarEnCatalogo, normalizar: normalizar, aNumero: aNumero, fechaISO: fechaISO };
+  var api = { leerPedido: leerPedido, leerLinea: leerLinea, buscarEnCatalogo: buscarEnCatalogo, normalizar: normalizar, aNumero: aNumero, fechaISO: fechaISO, sacarTamano: sacarTamano, FACTORES_TAMANO: FACTORES_TAMANO };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Parser = api;
 })(this);

@@ -98,6 +98,7 @@ details summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 
 .piezas { display: block; font-size: 13px; color: var(--gris); margin-top: 2px; }
 .piezas input { width: 56px; padding: 4px 6px; margin-left: 4px; display: inline-block; }
+.piezas select { width: auto; margin: 0 0 0 6px; padding: 2px 4px; font-size: 13px; }
 small.gris, .gris { color: var(--gris); }
 .menu-ed { border-bottom: 1px solid var(--borde); padding-bottom: 8px; margin-bottom: 8px; }
 .menu-ed .item input[data-menu-nombre] { font-weight: 600; }

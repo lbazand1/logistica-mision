@@ -61,6 +61,23 @@
       });
       d.migracion = 3;
     }
+    if (d.migracion < 4) {
+      // Suma el limón a los celulares que ya tenían la app.
+      var lim = CATALOGO_INICIAL.find(function (x) { return x.nombre === "Limón"; });
+      if (lim && !d.catalogo.some(function (x) { return Parser.normalizar(x.nombre) === Parser.normalizar("Limón"); })) d.catalogo.push(Object.assign({ id: uid() }, lim));
+      // Repelentes: el paraje pide uno solo y la marca se elige al comprar
+      var gen = CATALOGO_INICIAL.find(function (x) { return x.nombre === "Repelente de mosquitos"; });
+      var genD = d.catalogo.find(function (x) { return Parser.normalizar(x.nombre) === Parser.normalizar(gen.nombre); });
+      if (!genD) { genD = Object.assign({ id: uid() }, gen); d.catalogo.push(genD); }
+      CATALOGO_INICIAL.filter(function (x) { return x.grupo; }).forEach(function (ci) {
+        var c = d.catalogo.find(function (x) { return Parser.normalizar(x.nombre) === Parser.normalizar(ci.nombre); });
+        if (!c) return;
+        if (!c.grupo) { c.grupo = ci.grupo; c.marca = ci.marca; }
+        var b = d.borrador;
+        if (b && b.cant && b.cant[c.id] > 0) { b.cant[genD.id] = (b.cant[genD.id] || 0) + b.cant[c.id]; delete b.cant[c.id]; }
+      });
+      d.migracion = 4;
+    }
     return d;
   }
 
@@ -178,6 +195,7 @@
       db.borrador = { paraje: (parajes()[0] || {}).codigo || "", fecha: manana(), responsable: db.config.nombre, personas: "", nota: "", cant: {}, extras: [] };
     }
     if (!db.borrador.piezas) db.borrador.piezas = {};
+    if (!db.borrador.tamano) db.borrador.tamano = {};
     return db.borrador;
   }
 
@@ -188,14 +206,23 @@
     if (b.responsable) lineas.push("Responsable: " + b.responsable);
     if (b.personas) lineas.push("Personas: " + b.personas);
     lineas.push("---");
-    lineasPedido(b).forEach(function (x) { lineas.push(cant(x.cantidad) + " | " + x.unidad + " | " + x.nombre); });
+    lineasPedido(b).forEach(function (x) { lineas.push(cant(x.cantidad) + " | " + x.unidad + " | " + x.nombre + notaPiezas(x)); });
     lineas.push("---");
     if (b.nota) lineas.push("Nota: " + b.nota);
     return lineas.join("\n");
   }
 
   function arriba10(x) { return Math.ceil(x * 10 - 1e-9) / 10; }
-  function kgDePiezas(c, n) { return arriba10(n * c.pesoPieza); }
+  // Tamaño de las piezas: el peso promedio se multiplica por un factor que se puede cambiar en Datos.
+  var TAMANOS = ["chica", "mediana", "grande"];
+  function factorTam(t) {
+    if (!t) return 1;
+    var f = (db.config.tamanos || {})[t];
+    return f > 0 ? f : Parser.FACTORES_TAMANO[t];
+  }
+  function textoPzTam(n, t) { return cant(n) + (n === 1 ? " pieza" : " piezas") + (t ? " " + t + (n === 1 ? "" : "s") : ""); }
+  function notaPiezas(it) { return it.piezas ? " (" + textoPzTam(it.piezas, it.tamano) + ")" : ""; }
+  function kgDePiezas(c, n, t) { return arriba10(n * c.pesoPieza * factorTam(t)); }
   function textoPiezas(n) { return "≈ " + cant(n) + (n === 1 ? " pieza" : " piezas"); }
 
   // Cantidades sugeridas de un menú para n personas, en la unidad de venta.
@@ -252,7 +279,7 @@
     var l = [];
     db.catalogo.forEach(function (c) {
       var n = b.cant[c.id];
-      if (n > 0) l.push({ cantidad: n, unidad: c.unidad, nombre: c.nombre, id: c.id, piezas: b.piezas[c.id] });
+      if (n > 0) l.push({ cantidad: n, unidad: c.unidad, nombre: c.nombre, id: c.id, piezas: b.piezas[c.id], tamano: b.piezas[c.id] ? b.tamano[c.id] : "" });
     });
     b.extras.forEach(function (x, i) { if (x.cantidad > 0 && x.nombre) l.push({ cantidad: x.cantidad, unidad: x.unidad, nombre: x.nombre, extra: i }); });
     return l;
@@ -265,7 +292,7 @@
     l.forEach(function (x) {
       var quitar = x.id ? 'data-acc="quitar-previa" data-id="' + x.id + '"' : 'data-acc="quitar-extra" data-i="' + x.extra + '"';
       h += '<tr><td class="num"><b>' + esc(cant(x.cantidad)) + "</b></td><td>" + esc(x.unidad) + "</td><td>" + esc(x.nombre) +
-        (x.piezas ? ' <small class="gris">(' + esc(cant(x.piezas)) + " piezas)</small>" : "") +
+        (x.piezas ? ' <small class="gris">' + esc(notaPiezas(x)) + "</small>" : "") +
         '</td><td class="num"><button class="btn chico peligro" ' + quitar + ' aria-label="Quitar">×</button></td></tr>';
     });
     h += "</table>";
@@ -293,12 +320,12 @@
     var filtro = Parser.normalizar(est.buscar);
     var porCat = {};
     db.catalogo.forEach(function (c) {
-      if (c.categoria === "Logística") return;
+      if (c.categoria === "Logística" || c.grupo) return;
       if (filtro && Parser.normalizar(c.nombre).indexOf(filtro) < 0) return;
       (porCat[c.categoria || "Otros"] = porCat[c.categoria || "Otros"] || []).push(c);
     });
 
-    var h = '<h2>Pedido del paraje</h2><p class="ayuda">Marca lo que necesitan y toca Enviar. Funciona sin señal: el mensaje sale por WhatsApp cuando haya. Las verduras van en kilos: si las cuentas por pieza, escribe las piezas y la app las pasa a kilos.</p>';
+    var h = '<h2>Pedido del paraje</h2><p class="ayuda">Marca lo que necesitan y toca Enviar. Funciona sin señal: el mensaje sale por WhatsApp cuando haya. Las verduras van en kilos: si las cuentas por pieza, escribe las piezas (y el tamaño, si hace falta) y la app las pasa a kilos.</p>';
     h += '<div class="tarjeta"><div class="fila">' +
       '<div><label>Paraje</label><select data-b="paraje">' + opciones(parajes(), b.paraje, "codigo", "nombre") + "</select></div>" +
       '<div><label>Para el día</label><input type="date" data-b="fecha" value="' + esc(b.fecha) + '"></div></div>' +
@@ -314,7 +341,9 @@
         var n = b.cant[c.id] || 0;
         var pz = b.piezas[c.id];
         h += '<div class="item' + (n > 0 ? " con-cantidad" : "") + '"><div class="nombre">' + esc(c.nombre) + "<small>" + esc(c.unidad) + "</small>" +
-          (c.pesoPieza ? '<span class="piezas">o en piezas: <input inputmode="numeric" data-pz="' + c.id + '" value="' + (pz ? cant(pz) : "") + '" placeholder="0"></span>' : "") +
+          (c.pesoPieza ? '<span class="piezas">o en piezas: <input inputmode="numeric" data-pz="' + c.id + '" value="' + (pz ? cant(pz) : "") + '" placeholder="0">' +
+            '<select data-tz="' + c.id + '" aria-label="Tamaño"><option value="">tamaño</option>' +
+            TAMANOS.map(function (t) { return '<option value="' + t + '"' + (b.tamano[c.id] === t ? " selected" : "") + ">" + t + "s</option>"; }).join("") + "</select></span>" : "") +
           "</div>" +
           '<div class="paso"><button data-acc="menos" data-id="' + c.id + '">−</button>' +
           '<input inputmode="decimal" data-cant="' + c.id + '" value="' + (n ? cant(n) : "") + '" placeholder="0">' +
@@ -369,7 +398,7 @@
           '<select style="width:70px" data-ri="unidad" data-i="' + i + '">' + opciones(UNIDADES, it.unidad) + "</select>" +
           '<select style="flex:1;min-width:160px" data-ri="itemId" data-i="' + i + '"><option value="">Nuevo: ' + esc(it.nombre) + "</option>" + opciones(db.catalogo, it.itemId, "id", "nombre") + "</select>" +
           '<button class="btn chico peligro" data-acc="quitar-ri" data-i="' + i + '">×</button>' +
-          (it.texto ? '<small style="width:100%;color:#5f6b67">' + esc(it.texto) + (it.piezas ? " → " + esc(cant(it.piezas)) + " piezas pasadas a kilos con el peso promedio" : "") + "</small>" : "") + "</div>";
+          (it.texto ? '<small style="width:100%;color:#5f6b67">' + esc(it.texto) + (it.piezas && it.convertido ? " → " + esc(textoPzTam(it.piezas, it.tamano)) + " pasadas a kilos con el peso promedio" : "") + (it.marca ? " → va como " + esc(it.nombreCatalogo) + ", pidieron " + esc(it.marca) : "") + "</small>" : "") + "</div>";
       });
       if (r.nota) h += '<p class="ayuda">Nota: ' + esc(r.nota) + "</p>";
       h += '<button class="btn" data-acc="guardar-pedido">Guardar pedido</button><button class="btn sec" data-acc="descartar">Descartar</button></div>';
@@ -386,7 +415,7 @@
       if (est.abierto[p.id]) {
         p.items.forEach(function (it) {
           var c = compradoDe(p.id, it.id);
-          h += '<div class="item' + (c.cantidad > 0 ? " hecho" : "") + '"><div class="nombre">' + esc(cant(it.cantidad) + " " + it.unidad + " " + it.nombre) +
+          h += '<div class="item' + (c.cantidad > 0 ? " hecho" : "") + '"><div class="nombre">' + esc(cant(it.cantidad) + " " + it.unidad + " " + it.nombre + notaPiezas(it) + (it.marca ? " (pidieron " + it.marca + ")" : "")) +
             (c.cantidad > 0 ? "<small>comprado " + cant(c.cantidad) + " · " + plata(c.costo) + "</small>" : "") + "</div></div>";
         });
         if (p.nota) h += '<p class="ayuda">Nota: ' + esc(p.nota) + "</p>";
@@ -406,8 +435,11 @@
     var l = ["Entrega " + destino(p.paraje).nombre + " - para el " + fechaCorta(p.fecha), "Revisa y marca lo que llegó:"], faltan = [];
     p.items.forEach(function (it) {
       var c = compradoDe(p.id, it.id);
-      if (!(c.cantidad > 0)) { faltan.push("- " + cant(it.cantidad) + " " + it.unidad + " " + it.nombre); return; }
-      var nota = it.piezas ? " (pediste " + cant(it.piezas) + " piezas)" : (Math.abs(c.cantidad - it.cantidad) > 0.001 ? " (pediste " + cant(it.cantidad) + ")" : "");
+      if (!(c.cantidad > 0)) { faltan.push("- " + cant(it.cantidad) + " " + it.unidad + " " + it.nombre + notaPiezas(it)); return; }
+      var nota = it.piezas ? " (pediste " + textoPzTam(it.piezas, it.tamano) + ")" : (Math.abs(c.cantidad - it.cantidad) > 0.001 ? " (pediste " + cant(it.cantidad) + ")" : "");
+      var marcas = [];
+      db.compras.forEach(function (x) { var m = marcaDe(x); if (x.pedidoId === p.id && x.pedidoItemId === it.id && m && marcas.indexOf(m) < 0) marcas.push(m); });
+      if (marcas.length) nota = " (" + marcas.join(", ") + ")" + nota;
       l.push("[ ] " + cant(c.cantidad) + " " + it.unidad + " " + it.nombre + nota);
     });
     // compras sueltas para el mismo paraje, hechas el día anterior o el mismo día
@@ -435,9 +467,24 @@
 
   // ---------- Pestaña Comprar ----------
 
+  // Productos agrupados: el paraje pide "Repelente de mosquitos" y quien compra elige la marca.
+  function grupoDe(nombre) { var c = itemPorNombre(nombre); return c && c.grupo ? c.grupo : nombre; }
+  function marcasDe(nombre) {
+    var k = Parser.normalizar(nombre);
+    return db.catalogo.filter(function (c) { return c.grupo && Parser.normalizar(c.grupo) === k; });
+  }
+  // Marca de una compra: la elegida en el formulario o la del producto con marca (compras viejas como "Repelente OFF")
+  function marcaDe(c) { if (c.marca) return c.marca; var it = itemPorNombre(c.item); return it && it.grupo ? (it.marca || "") : ""; }
+  // Nombre del producto con marca, para buscar su último precio
+  function nombreConMarca(c) {
+    if (!c.marca) return c.item;
+    var m = marcasDe(c.item).find(function (x) { return x.marca === c.marca; });
+    return m ? m.nombre : c.item;
+  }
+
   function ultimoPrecio(nombre) {
     var k = Parser.normalizar(nombre), ult = null;
-    db.compras.forEach(function (c) { if (Parser.normalizar(c.item) === k && c.pUnit > 0 && (!ult || c.creado > ult.creado)) ult = c; });
+    db.compras.forEach(function (c) { if (Parser.normalizar(nombreConMarca(c)) === k && c.pUnit > 0 && (!ult || c.creado > ult.creado)) ult = c; });
     if (ult) return ult.pUnit;
     var it = itemPorNombre(nombre);
     return it && it.precioRef ? it.precioRef : 0;
@@ -454,13 +501,19 @@
 
   function vistaFormulario() {
     var f = est.form;
-    var ref = f.item ? ultimoPrecio(f.item) : 0;
+    var marcas = f.item ? marcasDe(f.item) : [];
+    var marcaElegida = marcas.find(function (m) { return m.marca === f.marca; });
+    var ref = marcaElegida ? ultimoPrecio(marcaElegida.nombre) : f.item ? ultimoPrecio(f.item) : 0;
+    var htmlMarca = !marcas.length ? "" :
+      '<label>Marca</label><select data-f="marca"><option value="">Elegir…</option>' +
+      marcas.map(function (m) { return '<option value="' + esc(m.marca) + '"' + (f.marca === m.marca ? " selected" : "") + ">" + esc(m.marca) + "</option>"; }).join("") + "</select>" +
+      '<p class="ayuda gris">Último precio: ' + marcas.map(function (m) { var pr = ultimoPrecio(m.nombre); return esc(m.marca) + " " + (pr ? plata(pr) : "sin dato"); }).join(" · ") + "</p>";
     var tiendaConocida = db.tiendas.some(function (t) { return t.nombre === f.tienda; });
     return '<div class="tarjeta" id="formulario"><h3>' + (f.nueva ? "Cargar compra" : "Editar compra") + "</h3><div class=\"fila\">" +
       '<div><label>Fecha de compra</label><input type="date" data-f="fecha" value="' + esc(f.fecha) + '"></div>' +
       '<div><label>Destino</label><select data-f="destino">' + opciones(db.destinos, f.destino, "codigo", "nombre") + "</select></div></div>" +
       '<label>Producto</label><input data-f="item" list="lista-catalogo" value="' + esc(f.item) + '" placeholder="Escribe o elige">' +
-      '<datalist id="lista-catalogo">' + db.catalogo.map(function (c) { return '<option value="' + esc(c.nombre) + '">'; }).join("") + "</datalist>" +
+      '<datalist id="lista-catalogo">' + db.catalogo.map(function (c) { return '<option value="' + esc(c.nombre) + '">'; }).join("") + "</datalist>" + htmlMarca +
       '<div class="fila"><div><label>Cantidad</label><input inputmode="decimal" data-f="cantidad" value="' + esc(f.cantidad) + '"></div>' +
       '<div><label>Unidad</label><select data-f="unidad">' + opciones(UNIDADES, f.unidad) + "</select></div></div>" +
       '<div class="fila"><div><label>Precio unitario</label><input inputmode="decimal" data-f="pUnit" value="' + esc(f.pUnit) + '" placeholder="' + (ref ? "antes " + cant(ref) : "") + '"></div>' +
@@ -517,7 +570,7 @@
         (estadoPedido(p).listos ? ' <button class="btn chico sec" data-acc="checklist-wpp" data-id="' + p.id + '">Check list de entrega</button>' : "");
       p.items.forEach(function (it) {
         var c = compradoDe(p.id, it.id);
-        h += '<div class="item' + (c.cantidad > 0 ? " hecho" : "") + '"><div class="nombre">' + esc(cant(it.cantidad) + " " + it.unidad + " " + it.nombre) +
+        h += '<div class="item' + (c.cantidad > 0 ? " hecho" : "") + '"><div class="nombre">' + esc(cant(it.cantidad) + " " + it.unidad + " " + it.nombre + notaPiezas(it) + (it.marca ? " (pidieron " + it.marca + ")" : "")) +
           (c.cantidad > 0 ? "<small>" + cant(c.cantidad) + " · " + plata(c.costo) + "</small>" : "") + "</div>" +
           '<button class="btn chico' + (c.cantidad > 0 ? " sec" : "") + '" data-acc="cargar-item" data-p="' + p.id + '" data-it="' + it.id + '">' + (c.cantidad > 0 ? "Sumar" : "Cargar") + "</button></div>";
       });
@@ -532,7 +585,7 @@
     else {
       h += '<div class="tarjeta">';
       delDia.forEach(function (c) {
-        h += '<div class="item"><div class="nombre">' + esc(cant(c.cantidad) + " " + c.unidad + " " + c.item) +
+        h += '<div class="item"><div class="nombre">' + esc(cant(c.cantidad) + " " + c.unidad + " " + c.item + (c.marca ? " " + c.marca : "")) +
           "<small>" + esc(destino(c.destino).nombre + " · " + (c.tienda || "sin tienda") + (c.pagadoPor ? " · pagó " + c.pagadoPor : "")) + "</small></div>" +
           "<b>" + plata(c.costo) + '</b><button class="btn chico sec" data-acc="editar-compra" data-id="' + c.id + '">Editar</button></div>';
       });
@@ -561,6 +614,7 @@
       cantidad: q, pUnit: redondear(numPlata(f.pUnit), 2), costo: redondear(f.costo !== "" ? numPlata(f.costo) : numPlata(f.pUnit) * q, 2),
       obs: String(f.obs || "").trim(), tienda: String(f.tienda || "").trim(), origen: String(f.origen || "").trim(), link: f.link || "",
       ticket: String(f.ticket || "").trim(), pagadoPor: String(f.pagadoPor || "").trim(), pedidoId: f.pedidoId, pedidoItemId: f.pedidoItemId,
+      marca: marcasDe(f.item).length ? (f.marca || "") : "",
       creado: f.creado || Date.now(), dispositivo: f.dispositivo || db.dispositivo,
     };
     if (!c.pUnit && c.costo) c.pUnit = redondear(c.costo / q, 2);
@@ -611,8 +665,8 @@
     var items = {};
     compras.forEach(function (c) {
       if (est.filtroItem && c.destino !== est.filtroItem) return;
-      var k = c.item + "|" + c.unidad;
-      items[k] = items[k] || { item: c.item, unidad: c.unidad, cantidad: 0, costo: 0 };
+      var nom = grupoDe(c.item), k = nom + "|" + c.unidad;
+      items[k] = items[k] || { item: nom, unidad: c.unidad, cantidad: 0, costo: 0 };
       items[k].cantidad += c.cantidad; items[k].costo += c.costo;
     });
     h += '<h3>Por producto</h3><div class="tarjeta"><select data-accion-change="filtro-item"><option value="">Todos los destinos</option>' + opciones(dest, est.filtroItem, "codigo", "nombre") + '</select><div class="scroll"><table><tr><th>Producto</th><th class="num">Cantidad</th><th class="num">Gasto</th></tr>';
@@ -659,6 +713,11 @@
       '<p class="ayuda">Si lo dejas vacío, WhatsApp te deja elegir el contacto al enviar.</p>' +
       '<label>Mail al que va el reporte de gastos del día</label><input data-config="mail" type="email" inputmode="email" autocomplete="off" value="' + esc(db.config.mail || "") + '" placeholder="nombre@correo.com">' +
       '<p class="ayuda">Puedes poner varios separados por coma. El botón para mandarlo está en Comprar, debajo de las compras del día.</p></div>';
+
+    var tz = db.config.tamanos || {};
+    h += '<h2>Tamaño de las piezas</h2><div class="tarjeta"><p class="ayuda">Cuando piden "3 papas chicas" o "2 cebollas grandes", el peso promedio de la pieza se multiplica por este porcentaje. Son valores supuestos: ajústalos con lo que pesen allá.</p><div class="fila">' +
+      '<div><label>Chica (% del peso promedio)</label><input inputmode="numeric" data-tam="chica" value="' + Math.round(factorTam("chica") * 100) + '"></div>' +
+      '<div><label>Grande (% del peso promedio)</label><input inputmode="numeric" data-tam="grande" value="' + Math.round(factorTam("grande") * 100) + '"></div></div></div>';
 
     var s = sincro(), np = cuantosPendientes();
     h += '<h2>Google Sheets</h2><div class="tarjeta"><p class="ayuda">Las compras se mandan solas a la hoja Compras de la planilla cuando hay señal. Sin señal quedan guardadas aquí y salen después.</p>' +
@@ -721,7 +780,7 @@
     h += '<button class="btn sec" data-acc="agregar-destino">Agregar destino</button><p class="ayuda">La letra es la que va en la columna Destino de la planilla.</p></details>';
 
     h += '<details class="tarjeta"><summary>Borrar todo</summary><p class="ayuda">Borra pedidos, compras y ajustes de este celular. Haz un respaldo antes.</p><button class="btn peligro" data-acc="borrar-todo">Borrar todos los datos</button></details>';
-    h += '<p class="ayuda">Versión 8 · Los datos quedan solo en este celular hasta que los exportes.</p>';
+    h += '<p class="ayuda">Versión 9 · Los datos quedan solo en este celular hasta que los exportes.</p>';
     return h;
   }
 
@@ -729,8 +788,9 @@
     var orden = db.compras.slice().sort(function (a, b) { return a.fecha.localeCompare(b.fecha) || a.creado - b.creado; });
     return orden.map(function (c, i) {
       var p = c.pedidoId && db.pedidos.find(function (x) { return x.id === c.pedidoId; });
-      return [i + 1, fechaAR(c.fecha), c.destino, c.item, c.unidad, decimalComa(c.pUnit), decimalComa(c.cantidad), decimalComa(c.costo),
-        c.obs, c.tienda, c.origen, c.link, c.pagadoPor, c.ticket, p ? fechaAR(p.fecha) : ""];
+      var marca = marcaDe(c);
+      return [i + 1, fechaAR(c.fecha), c.destino, grupoDe(c.item), c.unidad, decimalComa(c.pUnit), decimalComa(c.cantidad), decimalComa(c.costo),
+        (marca ? "Marca: " + marca + (c.obs ? " · " : "") : "") + (c.obs || ""), c.tienda, c.origen, c.link, c.pagadoPor, c.ticket, p ? fechaAR(p.fecha) : ""];
     });
   }
   var CABECERA_COMPRAS = ["ID", "Fecha", "Destino", "Ítem", "Unidad", "P_unit", "Cantidad", "Costo", "Observación", "Tienda", "Origen", "Link", "Pagó", "Ticket", "Para el día"];
@@ -775,8 +835,9 @@
     return db.sincro;
   }
   function paraSheet(c) {
-    return { id: c.id, fecha: c.fecha, destino: destino(c.destino).nombre, item: c.item, unidad: c.unidad, pUnit: c.pUnit, cantidad: c.cantidad,
-      tienda: c.tienda || "", localidad: c.origen || "", ticket: c.ticket || "", pagadoPor: c.pagadoPor || "", obs: c.obs || "" };
+    var marca = marcaDe(c), obs = (marca ? "Marca: " + marca : "") + (marca && c.obs ? " · " : "") + (c.obs || "");
+    return { id: c.id, fecha: c.fecha, destino: destino(c.destino).nombre, item: grupoDe(c.item), unidad: c.unidad, pUnit: c.pUnit, cantidad: c.cantidad,
+      tienda: c.tienda || "", localidad: c.origen || "", ticket: c.ticket || "", pagadoPor: c.pagadoPor || "", obs: obs };
   }
   function pendientesSheet() {
     var s = sincro();
@@ -854,8 +915,8 @@
   // ---------- Acciones ----------
 
   var acciones = {
-    "mas": function (el) { var b = borrador(), c = itemPorId(el.dataset.id); delete b.piezas[c.id]; b.cant[c.id] = redondear((b.cant[c.id] || 0) + pasoDe(c), 3); guardar(); render(); },
-    "menos": function (el) { var b = borrador(), c = itemPorId(el.dataset.id); delete b.piezas[c.id]; b.cant[c.id] = Math.max(0, redondear((b.cant[c.id] || 0) - pasoDe(c), 3)); guardar(); render(); },
+    "mas": function (el) { var b = borrador(), c = itemPorId(el.dataset.id); delete b.piezas[c.id]; delete b.tamano[c.id]; b.cant[c.id] = redondear((b.cant[c.id] || 0) + pasoDe(c), 3); guardar(); render(); },
+    "menos": function (el) { var b = borrador(), c = itemPorId(el.dataset.id); delete b.piezas[c.id]; delete b.tamano[c.id]; b.cant[c.id] = Math.max(0, redondear((b.cant[c.id] || 0) - pasoDe(c), 3)); guardar(); render(); },
     "agregar-extra": function () {
       var n = document.getElementById("extra-nombre").value.trim();
       if (!n) return avisar("Escribe el producto");
@@ -867,14 +928,14 @@
       borrador().extras.push({ nombre: leido.nombre || n, unidad: u, cantidad: q });
       guardar(); render();
     },
-    "quitar-previa": function (el) { var b = borrador(); delete b.cant[el.dataset.id]; delete b.piezas[el.dataset.id]; guardar(); render(); },
+    "quitar-previa": function (el) { var b = borrador(); delete b.cant[el.dataset.id]; delete b.piezas[el.dataset.id]; delete b.tamano[el.dataset.id]; guardar(); render(); },
     "sumar-menu": function () {
       var b = borrador(), m = menuElegido(), personas = num(est.menuPersonas || b.personas);
       if (!m || !(personas > 0)) return avisar("Pon cuántas personas");
       var n = 0;
       sugerencia(m, personas).forEach(function (x) {
         if (!x.c) return;
-        delete b.piezas[x.c.id];
+        delete b.piezas[x.c.id]; delete b.tamano[x.c.id];
         b.cant[x.c.id] = redondear((b.cant[x.c.id] || 0) + x.cantidad, 3); n++;
       });
       if (!b.personas) b.personas = String(personas);
@@ -924,7 +985,13 @@
       var ta = document.getElementById("texto-recibir");
       if (ta) est.textoRecibir = ta.value;
       if (!est.textoRecibir.trim()) return avisar("Pega el pedido primero");
-      var r = Parser.leerPedido(est.textoRecibir, db.catalogo, db.destinos);
+      var r = Parser.leerPedido(est.textoRecibir, db.catalogo, db.destinos, { tamanos: db.config.tamanos });
+      // una marca de un producto agrupado (Repelente OFF) entra como el producto general (Repelente de mosquitos)
+      r.items.forEach(function (it) {
+        var ci = it.itemId && itemPorId(it.itemId);
+        var g = ci && ci.grupo && itemPorNombre(ci.grupo);
+        if (g) { it.itemId = g.id; it.nombreCatalogo = g.nombre; it.marca = ci.marca || ""; }
+      });
       if (!r.fecha) r.fecha = manana();
       if (!r.items.length) return avisar("No encontré productos en el texto");
       est.recibir = r; render();
@@ -941,7 +1008,8 @@
           if (!c) { c = { id: uid(), nombre: it.nombre, unidad: it.unidad, categoria: "Otros", precioRef: 0 }; db.catalogo.push(c); }
         }
         var r2 = { id: uid(), itemId: c.id, nombre: c.nombre, unidad: it.unidad || c.unidad, cantidad: num(it.cantidad) };
-        if (it.piezas) r2.piezas = it.piezas;
+        if (it.piezas) { r2.piezas = it.piezas; if (it.tamano) r2.tamano = it.tamano; }
+        if (it.marca) r2.marca = it.marca;
         return r2;
       });
       db.pedidos.push({ id: uid(), paraje: r.paraje, fecha: r.fecha, responsable: r.responsable, personas: num(r.personas) || null, nota: r.nota, items: items, texto: est.textoRecibir, creado: Date.now() });
@@ -1040,7 +1108,7 @@
     if (d.b) { borrador()[d.b] = el.value; guardar(); actualizarPrevia(); }
     else if (d.pz) {
       var bz = borrador(), cz = itemPorId(d.pz), np = num(el.value);
-      if (np > 0) { bz.piezas[d.pz] = np; bz.cant[d.pz] = kgDePiezas(cz, np); } else { delete bz.piezas[d.pz]; delete bz.cant[d.pz]; }
+      if (np > 0) { bz.piezas[d.pz] = np; bz.cant[d.pz] = kgDePiezas(cz, np, bz.tamano[d.pz]); } else { delete bz.piezas[d.pz]; delete bz.cant[d.pz]; }
       guardar();
       var kg = vista.querySelector('[data-cant="' + d.pz + '"]'); if (kg) kg.value = bz.cant[d.pz] ? cant(bz.cant[d.pz]) : "";
       var filaz = el.closest(".item"); if (filaz) filaz.classList.toggle("con-cantidad", bz.cant[d.pz] > 0);
@@ -1050,7 +1118,7 @@
     else if (d.menuNombre !== undefined) { db.menus[Number(d.m)].nombre = el.value; guardar(); }
     else if (d.ing === "gramos") { db.menus[Number(d.m)].ingredientes[Number(d.j)].gramos = num(el.value); guardar(); }
     else if (d.cant) {
-      var b = borrador(); b.cant[d.cant] = num(el.value); delete b.piezas[d.cant]; guardar();
+      var b = borrador(); b.cant[d.cant] = num(el.value); delete b.piezas[d.cant]; delete b.tamano[d.cant]; guardar();
       var pzIn = vista.querySelector('[data-pz="' + d.cant + '"]'); if (pzIn) pzIn.value = "";
       var fila = el.closest(".item"); if (fila) fila.classList.toggle("con-cantidad", b.cant[d.cant] > 0);
       actualizarPrevia();
@@ -1088,6 +1156,13 @@
       var it = est.recibir.items[Number(d.i)], c = itemPorId(el.value);
       it.itemId = el.value; if (c) { it.unidad = c.unidad; it.revisar = false; } render();
     }
+    else if (d.tz) {
+      var bt = borrador(), ct = itemPorId(d.tz);
+      if (el.value) bt.tamano[d.tz] = el.value; else delete bt.tamano[d.tz];
+      if (bt.piezas[d.tz] > 0) bt.cant[d.tz] = kgDePiezas(ct, bt.piezas[d.tz], bt.tamano[d.tz]);
+      guardar(); render();
+    }
+    else if (d.tam) { db.config.tamanos = db.config.tamanos || {}; db.config.tamanos[d.tam] = num(el.value) / 100 || undefined; guardar(); }
     else if (d.f === "item") {
       var cat = itemPorNombre(el.value);
       if (cat) est.form.unidad = cat.unidad;
@@ -1101,7 +1176,7 @@
       }
       render();
     }
-    else if (d.f === "fecha") { render(); }
+    else if (d.f === "fecha" || d.f === "marca") { if (d.f === "marca") est.form.marca = el.value; render(); }
     else if (d.dest === "paraje") { db.destinos[Number(d.i)].paraje = el.checked; guardar(); }
     else if (d.accionChange === "filtro-item") { est.filtroItem = el.value; render(); }
     else if (el.id === "archivo-respaldo" && el.files[0]) {

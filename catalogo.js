@@ -62,6 +62,8 @@ var CATALOGO_INICIAL = [
   { nombre: "Zapallito", unidad: "kg", categoria: "Verdura", precioRef: 2800, pesoPieza: 0.25 },
   // Fruta: se cuenta por unidad; "gramos" es el peso promedio de una fruta, para el menú (1 por persona = 150 g)
   { nombre: "Fruta", unidad: "u.", categoria: "Verdura", precioRef: 0, gramos: 150 },
+  // Limón: sin precio de referencia (no figura en las planillas); peso por pieza supuesto, corregible en Datos.
+  { nombre: "Limón", unidad: "kg", categoria: "Verdura", pesoPieza: 0.12 },
   { nombre: "Cabeza de ajo", unidad: "u.", categoria: "Verdura", precioRef: 900 },
 
   // Limpieza e higiene
@@ -74,9 +76,11 @@ var CATALOGO_INICIAL = [
   { nombre: "Encendedor", unidad: "u.", categoria: "Limpieza e higiene", precioRef: 500 },
 
   // Mosquitos
-  { nombre: "Repelente FOL", unidad: "u.", categoria: "Mosquitos", precioRef: 4999.9 },
-  { nombre: "Repelente OFF", unidad: "u.", categoria: "Mosquitos", precioRef: 11000 },
-  { nombre: "Repelente VAIS", unidad: "u.", categoria: "Mosquitos", precioRef: 5900 },
+  { nombre: "Repelente de mosquitos", unidad: "u.", categoria: "Mosquitos" },
+  // Marcas: no se ven en Pedir; quien compra elige una en Comprar y el consumo se cuenta junto.
+  { nombre: "Repelente FOL", unidad: "u.", categoria: "Mosquitos", precioRef: 4999.9, grupo: "Repelente de mosquitos", marca: "FOL" },
+  { nombre: "Repelente OFF", unidad: "u.", categoria: "Mosquitos", precioRef: 11000, grupo: "Repelente de mosquitos", marca: "OFF" },
+  { nombre: "Repelente VAIS", unidad: "u.", categoria: "Mosquitos", precioRef: 5900, grupo: "Repelente de mosquitos", marca: "VAIS" },
   { nombre: "Espiral 150g", unidad: "u.", categoria: "Mosquitos", precioRef: 2690 },
   { nombre: "Mata mosquitos", unidad: "u.", categoria: "Mosquitos", precioRef: 5100 },
 
