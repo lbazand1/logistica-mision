@@ -4,6 +4,9 @@
 // litros = solo para el agua, para sumar cuántos litros consume cada paraje.
 // gramos = contenido de una unidad de venta (sirve para pasar los menús a unidades: 1 paquete de fideos = 500 g).
 // pesoPieza = kilos promedio de una pieza (una cebolla, un tomate): si alguien pide "4 papas", la app lo pasa a kilos.
+// Origen de los pesos por pieza (revisados el 24/12/2026): cebolla 0,28, morrón 0,185, zanahoria 0,23 y lechuga 0,345 son
+// promedios de las compras de julio 2026 con piezas anotadas (hoja Compras); zapallito 0,18 sale de la tabla de pesos y
+// medidas de alimentos de la UBA. Tomate, papa y berenjena se revisaron y quedan igual. Limón 0,12 es un supuesto.
 //   Salen de las compras de julio 2026 (piezas contra kilos). Papa y zapallito son supuestos: corrígelos al pesar.
 
 var CATALOGO_INICIAL = [
@@ -56,14 +59,14 @@ var CATALOGO_INICIAL = [
   { nombre: "Pan", unidad: "kg", categoria: "Panadería", precioRef: 2100 },
 
   // Verdura
-  { nombre: "Cebolla", unidad: "kg", categoria: "Verdura", precioRef: 1350, pesoPieza: 0.32 },
+  { nombre: "Cebolla", unidad: "kg", categoria: "Verdura", precioRef: 1350, pesoPieza: 0.28 },
   { nombre: "Tomate", unidad: "kg", categoria: "Verdura", precioRef: 3300, pesoPieza: 0.15 },
-  { nombre: "Lechuga", unidad: "kg", categoria: "Verdura", precioRef: 2650, pesoPieza: 0.4 },
+  { nombre: "Lechuga", unidad: "kg", categoria: "Verdura", precioRef: 2650, pesoPieza: 0.345 },
   { nombre: "Papa blanca", unidad: "kg", categoria: "Verdura", precioRef: 1790, pesoPieza: 0.2 },
-  { nombre: "Zanahoria", unidad: "kg", categoria: "Verdura", precioRef: 1900, pesoPieza: 0.32 },
-  { nombre: "Morrón", unidad: "kg", categoria: "Verdura", precioRef: 3200, pesoPieza: 0.32 },
+  { nombre: "Zanahoria", unidad: "kg", categoria: "Verdura", precioRef: 1900, pesoPieza: 0.23 },
+  { nombre: "Morrón", unidad: "kg", categoria: "Verdura", precioRef: 3200, pesoPieza: 0.185 },
   { nombre: "Berenjena", unidad: "kg", categoria: "Verdura", precioRef: 2900, pesoPieza: 0.3 },
-  { nombre: "Zapallito", unidad: "kg", categoria: "Verdura", precioRef: 2800, pesoPieza: 0.25 },
+  { nombre: "Zapallito", unidad: "kg", categoria: "Verdura", precioRef: 2800, pesoPieza: 0.18 },
   // Fruta: se cuenta por unidad; "gramos" es el peso promedio de una fruta, para el menú (1 por persona = 150 g)
   { nombre: "Fruta", unidad: "u.", categoria: "Verdura", precioRef: 0, gramos: 150 },
   // Limón: sin precio de referencia (no figura en las planillas); peso por pieza supuesto, corregible en Datos.

@@ -116,6 +116,18 @@
       (d.menus || []).forEach(function (m) { (m.ingredientes || []).forEach(function (i) { i.item = ren(i.item); }); });
       d.migracion = 5;
     }
+    if (d.migracion < 6) {
+      // Pesos por pieza corregidos: solo cambia los que siguen con el valor viejo (no pisa lo editado a mano en Datos).
+      var viejos = { "cebolla": 0.32, "morron": 0.32, "zanahoria": 0.32, "lechuga": 0.4, "zapallito": 0.25 };
+      d.catalogo.forEach(function (c) {
+        var k = Parser.normalizar(c.nombre);
+        if (viejos[k] != null && c.pesoPieza === viejos[k]) {
+          var ci = CATALOGO_INICIAL.find(function (x) { return Parser.normalizar(x.nombre) === k; });
+          if (ci) c.pesoPieza = ci.pesoPieza;
+        }
+      });
+      d.migracion = 6;
+    }
     return d;
   }
 
@@ -825,7 +837,7 @@
     h += '<button class="btn sec" data-acc="agregar-destino">Agregar destino</button><p class="ayuda">La letra es la que va en la columna Destino de la planilla.</p></details>';
 
     h += '<details class="tarjeta"><summary>Borrar todo</summary><p class="ayuda">Borra pedidos, compras y ajustes de este celular. Haz un respaldo antes.</p><button class="btn peligro" data-acc="borrar-todo">Borrar todos los datos</button></details>';
-    h += '<p class="ayuda">Versión 10 · Los datos quedan solo en este celular hasta que los exportes.</p>';
+    h += '<p class="ayuda">Versión 11 · Los datos quedan solo en este celular hasta que los exportes.</p>';
     return h;
   }
 
