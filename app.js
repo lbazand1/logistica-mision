@@ -128,6 +128,15 @@
       });
       d.migracion = 6;
     }
+    if (d.migracion < 7) {
+      // Suma los productos que la app de la misión ya pide (sal, yerba, detergente, garrafa…). No toca los que ya estén.
+      ["Sal 500g", "Azúcar 1kg", "Yerba 1kg", "Mate cocido (caja de saquitos)", "Dulce de leche 400g", "Mermelada 400g",
+        "Fósforos", "Detergente", "Esponja", "Garrafa"].forEach(function (n) {
+        var ci = CATALOGO_INICIAL.find(function (x) { return x.nombre === n; });
+        if (ci && !d.catalogo.some(function (x) { return Parser.normalizar(x.nombre) === Parser.normalizar(n); })) d.catalogo.push(Object.assign({ id: uid() }, ci));
+      });
+      d.migracion = 7;
+    }
     return d;
   }
 
