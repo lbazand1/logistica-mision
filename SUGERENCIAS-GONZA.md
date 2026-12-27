@@ -238,6 +238,57 @@ Esto da tranquilidad y permite saber de un vistazo si un celular quedó atrasado
 - **APK**: en Android, instalarla desde Chrome ya deja el ícono y funciona como app. Si igual queremos APK, se puede armar envolviendo la misma página, sin rehacer nada. Para eso conviene agregar el ícono también en PNG (192 y 512 px).
 - **Subida con la app cerrada** (sincronización en segundo plano): ver la sección 2, punto 3.
 
+
+## 6. Propuesta (27/12): 10 productos para el catálogo
+
+> Para Leo, o para el Claude de Leo: esto es solo una propuesta. Leé, decidí si lo integrás y cómo. No hace falta tocar nada de lo que ya hiciste.
+
+La app de la misión (Menú y pedido de comida, en la web de la parroquia) manda los pedidos por WhatsApp con tu formato `cant | unidad | producto`. Tu Recibir ya reconoce casi todo, incluidos los nombres nuevos del 24/12. Faltan estos 10, que llegan pero no se suman solos porque no están en `CATALOGO_INICIAL`:
+
+| Producto (nombre exacto que manda la app) | Unidad | Categoría sugerida | gramos |
+|---|---|---|---|
+| Sal 500g | u. | Almacén | 500 |
+| Azúcar 1kg | u. | Almacén | 1000 |
+| Yerba 1kg | u. | Almacén | 1000 |
+| Mate cocido (caja de saquitos) | u. | Almacén | |
+| Dulce de leche 400g | u. | Almacén | 400 |
+| Mermelada 400g | u. | Almacén | 400 |
+| Fósforos | u. | Limpieza e higiene | |
+| Detergente | u. | Limpieza e higiene | |
+| Esponja | u. | Limpieza e higiene | |
+| Garrafa | u. | Limpieza e higiene | |
+
+Sin precio de referencia, porque no figuran en las planillas de julio. Las categorías son una sugerencia: la garrafa y los fósforos pueden ir donde te quede mejor.
+
+Si lo querés sumar, una forma posible (ya probada en Chrome con una base nueva y con una vieja en migración 6):
+
+```js
+// catalogo.js, dentro de CATALOGO_INICIAL
+{ nombre: "Sal 500g", unidad: "u.", categoria: "Almacén", gramos: 500 },
+{ nombre: "Azúcar 1kg", unidad: "u.", categoria: "Almacén", gramos: 1000 },
+{ nombre: "Yerba 1kg", unidad: "u.", categoria: "Almacén", gramos: 1000 },
+{ nombre: "Mate cocido (caja de saquitos)", unidad: "u.", categoria: "Almacén" },
+{ nombre: "Dulce de leche 400g", unidad: "u.", categoria: "Almacén", gramos: 400 },
+{ nombre: "Mermelada 400g", unidad: "u.", categoria: "Almacén", gramos: 400 },
+{ nombre: "Fósforos", unidad: "u.", categoria: "Limpieza e higiene" },
+{ nombre: "Detergente", unidad: "u.", categoria: "Limpieza e higiene" },
+{ nombre: "Esponja", unidad: "u.", categoria: "Limpieza e higiene" },
+{ nombre: "Garrafa", unidad: "u.", categoria: "Limpieza e higiene" },
+
+// app.js, en migrar(d), después de la migración 6: suma solo los que falten
+if (d.migracion < 7) {
+  ["Sal 500g", "Azúcar 1kg", "Yerba 1kg", "Mate cocido (caja de saquitos)", "Dulce de leche 400g", "Mermelada 400g",
+    "Fósforos", "Detergente", "Esponja", "Garrafa"].forEach(function (n) {
+    var ci = CATALOGO_INICIAL.find(function (x) { return x.nombre === n; });
+    if (ci && !d.catalogo.some(function (x) { return Parser.normalizar(x.nombre) === Parser.normalizar(n); })) d.catalogo.push(Object.assign({ id: uid() }, ci));
+  });
+  d.migracion = 7;
+}
+// y subir VERSION en sw.js
+```
+
+No va la leche en polvo: en la misión se usa leche larga vida («Leche 1 L», que ya está). El repelente ya lo tenés como «Repelente de mosquitos».
+
 ---
 
 Cualquier cosa lo hablamos. ¡Gracias por el laburo, Leo!
