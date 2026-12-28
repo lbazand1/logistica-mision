@@ -28,6 +28,13 @@ var CATALOGO_INICIAL = [
   { nombre: "Mayonesa 475g", unidad: "u.", categoria: "Almacén", precioRef: 1005.55, gramos: 475 },
   // Atún: el paraje pide "Atún" y quien compra elige el tipo.
   { nombre: "Atún", unidad: "u.", categoria: "Almacén", gramos: 170, etiquetaVariante: "Tipo" },
+  // Productos que la app de la misión ya pide y no estaban (27/12/2026). Sin precio de referencia: se carga al comprar.
+  { nombre: "Sal 500g", unidad: "u.", categoria: "Almacén", gramos: 500 },
+  { nombre: "Azúcar 1kg", unidad: "u.", categoria: "Almacén", gramos: 1000 },
+  { nombre: "Yerba 1kg", unidad: "u.", categoria: "Almacén", gramos: 1000 },
+  { nombre: "Mate cocido (caja de saquitos)", unidad: "u.", categoria: "Almacén" },
+  { nombre: "Dulce de leche 400g", unidad: "u.", categoria: "Almacén", gramos: 400 },
+  { nombre: "Mermelada 400g", unidad: "u.", categoria: "Almacén", gramos: 400 },
   { nombre: "Atún desmenuzado 170g", unidad: "u.", categoria: "Almacén", precioRef: 1899, gramos: 170, grupo: "Atún", marca: "desmenuzado" },
   { nombre: "Atún en lomitos 170g", unidad: "u.", categoria: "Almacén", precioRef: 3999.9, gramos: 170, grupo: "Atún", marca: "en lomitos" },
   { nombre: "Aceite 900ml", unidad: "u.", categoria: "Almacén", precioRef: 4500 },
@@ -81,6 +88,10 @@ var CATALOGO_INICIAL = [
   { nombre: "Papel higiénico (4u.)", alias: ["Papel higiénico x4"], unidad: "u.", categoria: "Limpieza e higiene", precioRef: 2590 },
   { nombre: "Bolsas de residuo 45x60", alias: ["Bolsas 45x60"], unidad: "u.", categoria: "Limpieza e higiene", precioRef: 1200 },
   { nombre: "Encendedor", unidad: "u.", categoria: "Limpieza e higiene", precioRef: 500 },
+  { nombre: "Fósforos", unidad: "u.", categoria: "Limpieza e higiene" },
+  { nombre: "Detergente", unidad: "u.", categoria: "Limpieza e higiene" },
+  { nombre: "Esponja", unidad: "u.", categoria: "Limpieza e higiene" },
+  { nombre: "Garrafa", unidad: "u.", categoria: "Limpieza e higiene" },
 
   // Mosquitos
   { nombre: "Repelente de mosquitos", unidad: "u.", categoria: "Mosquitos", etiquetaVariante: "Marca" },
