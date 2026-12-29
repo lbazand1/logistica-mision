@@ -46,7 +46,7 @@ function doPost(e) {
     // 2) compras nuevas o editadas
     var catalogo = nombresCatalogo(ss);
     var siguiente = primeraFilaLibre(sh);
-    var guardadas = [];
+    var guardadas = [], errores = [];
     (datos.compras || []).forEach(function (c) {
       var r = fila[c.id];
       if (!r) {
@@ -54,10 +54,15 @@ function doPost(e) {
         if (r > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 50);
         fila[c.id] = r;
       }
-      escribir(sh, r, c, catalogo);
-      guardadas.push(c.id);
+      try {
+        escribir(sh, r, c, catalogo);
+        SpreadsheetApp.flush(); // si una celda rechaza el dato, el error salta aquí y no al final
+        guardadas.push(c.id);
+      } catch (err) {
+        errores.push({ id: c.id, error: String(err && err.message || err) });
+      }
     });
-    return respuesta({ ok: true, guardadas: guardadas, borradas: datos.borradas || [] });
+    return respuesta({ ok: true, guardadas: guardadas, errores: errores, borradas: datos.borradas || [] });
   } catch (err) {
     return respuesta({ ok: false, error: String(err && err.message || err) });
   } finally {
@@ -71,10 +76,39 @@ function escribir(sh, r, c, catalogo) {
   if (c.item && !catalogo[normalizar(c.item)] && c.unidad) obs = (obs ? obs + " · " : "") + "Unidad: " + c.unidad;
   var p = String(c.fecha || "").split("-");
   var fecha = p.length === 3 ? new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])) : "";
-  sh.getRange(r, 2, 1, 3).setValues([[fecha, c.destino || "", c.item || ""]]);
+  // Destino, Tienda, Localidad y Quién pagó tienen listas desplegables. Si el dato no está
+  // en la lista, la celda queda vacía y el dato va a Observación ("Pagó: Juan").
+  var extra = [];
+  var destino = valorDeLista(sh.getRange(r, 3), c.destino, "Destino", extra);
+  var tienda = valorDeLista(sh.getRange(r, 9), c.tienda, "Tienda", extra);
+  var localidad = valorDeLista(sh.getRange(r, 10), c.localidad, "Localidad", extra);
+  var pago = valorDeLista(sh.getRange(r, 12), c.pagadoPor, "Pagó", extra);
+  if (extra.length) obs = (obs ? obs + " · " : "") + extra.join(" · ");
+  sh.getRange(r, 2, 1, 3).setValues([[fecha, destino, c.item || ""]]);
   sh.getRange(r, 6, 1, 2).setValues([[num(c.pUnit), num(c.cantidad)]]);
-  sh.getRange(r, 9, 1, 5).setValues([[c.tienda || "", c.localidad || "", c.ticket || "", c.pagadoPor || "", obs]]);
+  sh.getRange(r, 9, 1, 5).setValues([[tienda, localidad, c.ticket || "", pago, obs]]);
   sh.getRange(r, COL_ID_APP).setValue(c.id);
+}
+
+// Devuelve el valor tal como está escrito en la lista de la celda (sin importar mayúsculas),
+// o "" si la celda solo acepta valores de la lista y este no está.
+function valorDeLista(celda, valor, etiqueta, extra) {
+  valor = String(valor || "").trim();
+  if (!valor) return "";
+  var regla = celda.getDataValidation();
+  if (!regla) return valor;
+  var tipo = regla.getCriteriaType(), args = regla.getCriteriaValues(), lista = null;
+  if (tipo === SpreadsheetApp.DataValidationCriteria.VALUE_IN_RANGE) {
+    lista = [];
+    args[0].getValues().forEach(function (f) { f.forEach(function (v) { if (v !== "") lista.push(String(v)); }); });
+  } else if (tipo === SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) {
+    lista = args[0].map(String);
+  }
+  if (!lista) return valor;
+  for (var i = 0; i < lista.length; i++) if (normalizar(lista[i]) === normalizar(valor)) return lista[i];
+  if (regla.getAllowInvalid()) return valor;
+  extra.push(etiqueta + ": " + valor);
+  return "";
 }
 
 function prepararColumnaId(sh) {
