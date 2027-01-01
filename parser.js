@@ -178,11 +178,13 @@
       var it = leerLinea(linea);
       if (!it) return;
       if (it.exacto) {
-        // mensaje de la app: "1,3 | kg | Cebolla (4 piezas grandes)" conserva las piezas y el tamaño
-        var mp = it.nombre.match(/^(.*?)\s*\(\s*(\d+(?:[.,]\d+)?)\s+piezas?(?:\s+(\S+))?\s*\)\s*$/i);
-        if (mp && (!mp[3] || tamanoDe(mp[3]))) {
-          it.nombre = mp[1]; it.piezas = aNumero(mp[2]);
-          if (mp[3]) it.tamano = tamanoDe(mp[3]);
+        // mensaje de la app: "1,3 | kg | Cebolla (4 piezas grandes)" conserva las piezas y el tamaño;
+        // "3,28 | kg | Cebolla (3 kg + 1 pieza mediana)": kilos sueltos más piezas, la cantidad ya es el total
+        var mp = it.nombre.match(/^(.*?)\s*\(\s*(?:(\d+(?:[.,]\d+)?)\s*(?:kg|kilos?)\s*\+\s*)?(\d+(?:[.,]\d+)?)\s+piezas?(?:\s+(\S+))?\s*\)\s*$/i);
+        if (mp && (!mp[4] || tamanoDe(mp[4]))) {
+          it.nombre = mp[1]; it.piezas = aNumero(mp[3]);
+          if (mp[2]) it.base = aNumero(mp[2]);
+          if (mp[4]) it.tamano = tamanoDe(mp[4]);
         }
       } else {
         var st = sacarTamano(it.nombre);

@@ -90,7 +90,7 @@
           if (!c) return;
           if (!c.grupo) { c.grupo = ci.grupo; c.marca = ci.marca; }
           var b = d.borrador;
-          if (b && b.cant && b.cant[c.id] > 0) { b.cant[gd.id] = redondear((b.cant[gd.id] || 0) + b.cant[c.id], 3); delete b.cant[c.id]; if (b.piezas) delete b.piezas[c.id]; }
+          if (b && b.cant && b.cant[c.id] > 0) { b.cant[gd.id] = redondear((b.cant[gd.id] || 0) + b.cant[c.id], 3); delete b.cant[c.id]; if (b.piezas) delete b.piezas[c.id]; if (b.kgPz) delete b.kgPz[c.id]; }
         });
       });
       // Nombres de la app que pasan a los del Catálogo de la planilla
@@ -256,7 +256,32 @@
     }
     if (!db.borrador.piezas) db.borrador.piezas = {};
     if (!db.borrador.tamano) db.borrador.tamano = {};
+    if (!db.borrador.kgPz) db.borrador.kgPz = {};
     return db.borrador;
+  }
+
+  // Kilos y piezas se guardan por separado y se suman: 3 kg del menú + 1 cebolla mediana = 3,28 kg.
+  // b.cant es el total; b.kgPz, los kilos que vienen de las piezas. Lo demás ("base") son kilos sueltos.
+  function kgPzDe(b, id) {
+    if (!(b.piezas[id] > 0)) return 0;
+    var k = b.kgPz[id];
+    return k > 0 ? k : (b.cant[id] || 0); // borradores de antes: todo lo que había salía de las piezas
+  }
+  function baseDe(b, id) { return Math.max(0, exacto((b.cant[id] || 0) - kgPzDe(b, id))); }
+  function fijarCant(b, id, base, kgPz) {
+    var t = exacto(Math.max(0, base) + (kgPz || 0));
+    if (t > 0) b.cant[id] = t; else delete b.cant[id];
+  }
+  function ponerPiezas(b, c, np) {
+    var base = baseDe(b, c.id);
+    if (np > 0) { b.piezas[c.id] = np; b.kgPz[c.id] = kgDePiezas(c, np, b.tamano[c.id]); }
+    else { delete b.piezas[c.id]; delete b.kgPz[c.id]; }
+    fijarCant(b, c.id, base, b.kgPz[c.id]);
+  }
+  function ponerBase(b, id, kg) {
+    var kp = kgPzDe(b, id);
+    if (kp) b.kgPz[id] = kp;
+    fijarCant(b, id, kg, kp);
   }
 
   // ---------- Pestaña Pedir (la usa el responsable de cada paraje) ----------
@@ -282,7 +307,12 @@
     return f > 0 ? f : Parser.FACTORES_TAMANO[t];
   }
   function textoPzTam(n, t) { return cant(n) + (n === 1 ? " pieza" : " piezas") + (t ? " " + t + (n === 1 ? "" : "s") : ""); }
-  function notaPiezas(it) { return it.piezas ? " (" + textoPzTam(it.piezas, it.tamano) + ")" : ""; }
+  // "3 kg + 1 pieza mediana" o solo "2 piezas grandes"
+  function detallePiezas(it) {
+    if (!it.piezas) return "";
+    return (it.base > 0 ? cant(it.base) + " " + (it.unidad || "kg") + " + " : "") + textoPzTam(it.piezas, it.tamano);
+  }
+  function notaPiezas(it) { return it.piezas ? " (" + detallePiezas(it) + ")" : ""; }
   function kgDePiezas(c, n, t) { return exacto(n * c.pesoPieza * factorTam(t)); }
   function textoPiezas(n) { return "≈ " + cant(n) + (n === 1 ? " pieza" : " piezas"); }
 
@@ -343,7 +373,8 @@
     var l = [];
     db.catalogo.forEach(function (c) {
       var n = b.cant[c.id];
-      if (n > 0) l.push({ cantidad: n, unidad: c.unidad, nombre: c.nombre, id: c.id, piezas: b.piezas[c.id], tamano: b.piezas[c.id] ? b.tamano[c.id] : "" });
+      var pz = b.piezas[c.id] > 0;
+      if (n > 0) l.push({ cantidad: n, unidad: c.unidad, nombre: c.nombre, id: c.id, piezas: pz ? b.piezas[c.id] : undefined, tamano: pz ? b.tamano[c.id] : "", base: pz ? baseDe(b, c.id) : 0 });
     });
     b.extras.forEach(function (x, i) { if (x.cantidad > 0 && x.nombre) l.push({ cantidad: x.cantidad, unidad: x.unidad, nombre: x.nombre, extra: i }); });
     return l;
@@ -389,7 +420,7 @@
       (porCat[c.categoria || "Otros"] = porCat[c.categoria || "Otros"] || []).push(c);
     });
 
-    var h = '<h2>Pedido del paraje</h2><p class="ayuda">Marca lo que necesitan y toca Enviar. Funciona sin señal: el mensaje sale por WhatsApp cuando haya. Las verduras van en kilos: si las cuentas por pieza, escribe las piezas (y el tamaño, si hace falta) y la app las pasa a kilos.</p>';
+    var h = '<h2>Pedido del paraje</h2><p class="ayuda">Marca lo que necesitan y toca Enviar. Funciona sin señal: el mensaje sale por WhatsApp cuando haya. Las verduras van en kilos: si las cuentas por pieza, escribe las piezas (y el tamaño, si hace falta) y la app las pasa a kilos y las suma a los kilos que ya haya.</p>';
     h += '<div class="tarjeta"><div class="fila">' +
       '<div><label>Paraje</label><select data-b="paraje">' + opciones(parajes(), b.paraje, "codigo", "nombre") + "</select></div>" +
       '<div><label>Para el día</label><input type="date" data-b="fecha" value="' + esc(b.fecha) + '"></div></div>' +
@@ -403,14 +434,14 @@
       h += "<h3>" + esc(cat) + "</h3>";
       porCat[cat].forEach(function (c) {
         var n = b.cant[c.id] || 0;
-        var pz = b.piezas[c.id];
+        var pz = b.piezas[c.id], kgBase = baseDe(b, c.id);
         h += '<div class="item' + (n > 0 ? " con-cantidad" : "") + '"><div class="nombre">' + esc(c.nombre) + "<small>" + esc(c.unidad) + "</small>" +
-          (c.pesoPieza ? '<span class="piezas">o en piezas: <input inputmode="numeric" data-pz="' + c.id + '" value="' + (pz ? cant(pz) : "") + '" placeholder="0">' +
+          (c.pesoPieza ? '<span class="piezas">+ piezas: <input inputmode="numeric" data-pz="' + c.id + '" value="' + (pz ? cant(pz) : "") + '" placeholder="0">' +
             '<select data-tz="' + c.id + '" aria-label="Tamaño"><option value="">tamaño</option>' +
             TAMANOS.map(function (t) { return '<option value="' + t + '"' + (b.tamano[c.id] === t ? " selected" : "") + ">" + t + "s</option>"; }).join("") + "</select></span>" : "") +
           "</div>" +
           '<div class="paso"><button data-acc="menos" data-id="' + c.id + '">−</button>' +
-          '<input inputmode="decimal" data-cant="' + c.id + '" value="' + (n ? cant(n) : "") + '" placeholder="0">' +
+          '<input inputmode="decimal" data-cant="' + c.id + '" value="' + (kgBase ? cant(kgBase) : "") + '" placeholder="0">' +
           '<button data-acc="mas" data-id="' + c.id + '">+</button></div></div>';
       });
     });
@@ -500,7 +531,7 @@
     p.items.forEach(function (it) {
       var c = compradoDe(p.id, it.id);
       if (!(c.cantidad > 0)) { faltan.push("- " + cant(it.cantidad) + " " + it.unidad + " " + it.nombre + notaPiezas(it)); return; }
-      var nota = it.piezas ? " (pediste " + textoPzTam(it.piezas, it.tamano) + ")" : (Math.abs(c.cantidad - it.cantidad) > 0.001 ? " (pediste " + cant(it.cantidad) + ")" : "");
+      var nota = it.piezas ? " (pediste " + detallePiezas(it) + ")" : (Math.abs(c.cantidad - it.cantidad) > 0.001 ? " (pediste " + cant(it.cantidad) + ")" : "");
       var marcas = [];
       db.compras.forEach(function (x) { var m = marcaDe(x); if (x.pedidoId === p.id && x.pedidoItemId === it.id && m && marcas.indexOf(m) < 0) marcas.push(m); });
       if (marcas.length) nota = " (" + marcas.join(", ") + ")" + nota;
@@ -847,7 +878,7 @@
     h += '<button class="btn sec" data-acc="agregar-destino">Agregar destino</button><p class="ayuda">La letra es la que va en la columna Destino de la planilla.</p></details>';
 
     h += '<details class="tarjeta"><summary>Borrar todo</summary><p class="ayuda">Borra pedidos, compras y ajustes de este celular. Haz un respaldo antes.</p><button class="btn peligro" data-acc="borrar-todo">Borrar todos los datos</button></details>';
-    h += '<p class="ayuda">Versión 13 · Los datos quedan solo en este celular hasta que los exportes.</p>';
+    h += '<p class="ayuda">Versión 14 · Los datos quedan solo en este celular hasta que los exportes.</p>';
     return h;
   }
 
@@ -982,8 +1013,8 @@
   // ---------- Acciones ----------
 
   var acciones = {
-    "mas": function (el) { var b = borrador(), c = itemPorId(el.dataset.id); delete b.piezas[c.id]; delete b.tamano[c.id]; b.cant[c.id] = redondear((b.cant[c.id] || 0) + pasoDe(c), 3); guardar(); render(); },
-    "menos": function (el) { var b = borrador(), c = itemPorId(el.dataset.id); delete b.piezas[c.id]; delete b.tamano[c.id]; b.cant[c.id] = Math.max(0, redondear((b.cant[c.id] || 0) - pasoDe(c), 3)); guardar(); render(); },
+    "mas": function (el) { var b = borrador(), c = itemPorId(el.dataset.id); ponerBase(b, c.id, redondear(baseDe(b, c.id) + pasoDe(c), 3)); guardar(); render(); },
+    "menos": function (el) { var b = borrador(), c = itemPorId(el.dataset.id); ponerBase(b, c.id, Math.max(0, redondear(baseDe(b, c.id) - pasoDe(c), 3))); guardar(); render(); },
     "agregar-extra": function () {
       var n = document.getElementById("extra-nombre").value.trim();
       if (!n) return avisar("Escribe el producto");
@@ -995,15 +1026,14 @@
       borrador().extras.push({ nombre: leido.nombre || n, unidad: u, cantidad: q });
       guardar(); render();
     },
-    "quitar-previa": function (el) { var b = borrador(); delete b.cant[el.dataset.id]; delete b.piezas[el.dataset.id]; delete b.tamano[el.dataset.id]; guardar(); render(); },
+    "quitar-previa": function (el) { var b = borrador(); delete b.cant[el.dataset.id]; delete b.piezas[el.dataset.id]; delete b.tamano[el.dataset.id]; delete b.kgPz[el.dataset.id]; guardar(); render(); },
     "sumar-menu": function () {
       var b = borrador(), m = menuElegido(), personas = num(est.menuPersonas || b.personas);
       if (!m || !(personas > 0)) return avisar("Pon cuántas personas");
       var n = 0;
       sugerencia(m, personas).forEach(function (x) {
         if (!x.c) return;
-        delete b.piezas[x.c.id]; delete b.tamano[x.c.id];
-        b.cant[x.c.id] = redondear((b.cant[x.c.id] || 0) + x.cantidad, 3); n++;
+        ponerBase(b, x.c.id, redondear(baseDe(b, x.c.id) + x.cantidad, 3)); n++;
       });
       if (!b.personas) b.personas = String(personas);
       b.nota = (b.nota ? b.nota + ". " : "") + "Menú: " + m.nombre + " (" + personas + " personas)";
@@ -1075,7 +1105,7 @@
           if (!c) { c = { id: uid(), nombre: it.nombre, unidad: it.unidad, categoria: "Otros", precioRef: 0 }; db.catalogo.push(c); }
         }
         var r2 = { id: uid(), itemId: c.id, nombre: c.nombre, unidad: it.unidad || c.unidad, cantidad: num(it.cantidad) };
-        if (it.piezas) { r2.piezas = it.piezas; if (it.tamano) r2.tamano = it.tamano; }
+        if (it.piezas) { r2.piezas = it.piezas; if (it.tamano) r2.tamano = it.tamano; if (it.base > 0) r2.base = it.base; }
         if (it.marca) r2.marca = it.marca;
         return r2;
       });
@@ -1175,9 +1205,9 @@
     if (d.b) { borrador()[d.b] = el.value; guardar(); actualizarPrevia(); }
     else if (d.pz) {
       var bz = borrador(), cz = itemPorId(d.pz), np = num(el.value);
-      if (np > 0) { bz.piezas[d.pz] = np; bz.cant[d.pz] = kgDePiezas(cz, np, bz.tamano[d.pz]); } else { delete bz.piezas[d.pz]; delete bz.cant[d.pz]; }
+      ponerPiezas(bz, cz, np);
       guardar();
-      var kg = vista.querySelector('[data-cant="' + d.pz + '"]'); if (kg) kg.value = bz.cant[d.pz] ? cant(bz.cant[d.pz]) : "";
+      var kg = vista.querySelector('[data-cant="' + d.pz + '"]'); if (kg) { var kb = baseDe(bz, d.pz); kg.value = kb ? cant(kb) : ""; }
       var filaz = el.closest(".item"); if (filaz) filaz.classList.toggle("con-cantidad", bz.cant[d.pz] > 0);
       actualizarPrevia();
     }
@@ -1185,8 +1215,7 @@
     else if (d.menuNombre !== undefined) { db.menus[Number(d.m)].nombre = el.value; guardar(); }
     else if (d.ing === "gramos") { db.menus[Number(d.m)].ingredientes[Number(d.j)].gramos = num(el.value); guardar(); }
     else if (d.cant) {
-      var b = borrador(); b.cant[d.cant] = num(el.value); delete b.piezas[d.cant]; delete b.tamano[d.cant]; guardar();
-      var pzIn = vista.querySelector('[data-pz="' + d.cant + '"]'); if (pzIn) pzIn.value = "";
+      var b = borrador(); ponerBase(b, d.cant, num(el.value) || 0); guardar();
       var fila = el.closest(".item"); if (fila) fila.classList.toggle("con-cantidad", b.cant[d.cant] > 0);
       actualizarPrevia();
     }
@@ -1226,7 +1255,7 @@
     else if (d.tz) {
       var bt = borrador(), ct = itemPorId(d.tz);
       if (el.value) bt.tamano[d.tz] = el.value; else delete bt.tamano[d.tz];
-      if (bt.piezas[d.tz] > 0) bt.cant[d.tz] = kgDePiezas(ct, bt.piezas[d.tz], bt.tamano[d.tz]);
+      if (bt.piezas[d.tz] > 0) ponerPiezas(bt, ct, bt.piezas[d.tz]);
       guardar(); render();
     }
     else if (d.tam) { db.config.tamanos = db.config.tamanos || {}; db.config.tamanos[d.tam] = num(el.value) / 100 || undefined; guardar(); }
